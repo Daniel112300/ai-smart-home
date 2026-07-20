@@ -1,15 +1,38 @@
-# ai-smart-home
-AI Agent-based smart home system using Raspberry Pi, ESP32-S3 and ESP-Claw
+# AI Smart Home
 
-## Project Status
+AI Smart Home 是一套以 Raspberry Pi 5 為核心，
+結合 Flask、Vue 3、ESP32-S3、ESP-Claw 與 AI Agent
+所打造的智慧家庭控制系統。
 
-Planning
+## Technology Stack
 
-## Documentation Index
+- Vue 3
+- Flask
+- MySQL
+- Raspberry Pi 5
+- ESP32-S3
+- ESP-Claw
+- OpenAI API
 
-- [Project Vision](docs/00_project_vision.md)
-- [Terminology](docs/01_terminology.md)
-- [System Architecture](docs/02_system_architecture.md)
-- [Repository Structure](docs/03_repository_structure.md)
-- [Development Workflow](docs/04_development_workflow.md)
-- [Coding Convention](docs/05_coding_convention.md)
+## Project Structure
+
+請參考：
+
+docs/
+
+## Documentation
+
+- Project Vision
+- Terminology
+- Architecture
+- System Modules
+- API
+- Database
+- Hardware
+- Web UI
+
+## Development Workflow
+
+請閱讀：
+
+docs/CONTRIBUTING.md
