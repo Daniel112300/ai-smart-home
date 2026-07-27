@@ -1,0 +1,44 @@
+<script setup>
+import { computed } from "vue";
+
+
+const props = defineProps({
+    value: {
+        type: [String, Boolean],
+        required: true,
+    },
+});
+
+const text = computed(() => {
+    if (props.value === true) return "On";
+    if (props.value === false) return "Off";
+    const labels = {
+        online: "Online",
+        offline: "Offline",
+        on: "On",
+        off: "Off",
+        auto: "Auto",
+        manual: "Manual",
+        error: "Error",
+        success: "Success",
+        warning: "Warning",
+        mock: "Mock",
+        development_host: "Development",
+    };
+    return labels[props.value] || props.value;
+});
+
+const tone = computed(() => {
+    if (["online", "on", "auto", "success", true].includes(props.value)) return "positive";
+    if (["offline", "error", false].includes(props.value)) return "negative";
+    if (["warning", "mock", "development_host"].includes(props.value)) return "warning";
+    return "neutral";
+});
+</script>
+
+<template>
+    <span class="status-badge" :class="`status-${tone}`">
+        <span class="status-dot" aria-hidden="true"></span>
+        {{ text }}
+    </span>
+</template>

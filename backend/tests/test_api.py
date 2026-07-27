@@ -1,0 +1,70 @@
+from pathlib import Path
+import sys
+import unittest
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app import create_app
+
+
+class ApiTestCase(unittest.TestCase):
+    def setUp(self):
+        self.client = create_app({
+            "TESTING": True,
+            "USE_MOCK_REPOSITORY": True,
+        }).test_client()
+
+    def test_health(self):
+        response = self.client.get("/api/v1/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["success"])
+
+    def test_device_action(self):
+        response = self.client.post(
+            "/api/v1/devices/living_room_light/actions",
+            json={"action": "turn_on", "parameters": {}},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["data"]["status"], "on")
+
+    def test_missing_device(self):
+        response = self.client.get("/api/v1/devices/not_found")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.get_json()["error"]["code"], "DEVICE_NOT_FOUND")
+
+    def test_mvp_endpoints(self):
+        endpoints = (
+            "/api/v1/dashboard",
+            "/api/v1/devices",
+            "/api/v1/sensors",
+            "/api/v1/automations",
+            "/api/v1/history",
+            "/api/v1/settings",
+            "/api/v1/system-status",
+        )
+        for endpoint in endpoints:
+            with self.subTest(endpoint=endpoint):
+                response = self.client.get(endpoint)
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.get_json()["success"])
+
+    def test_ai_chat_uses_service_flow(self):
+        response = self.client.post(
+            "/api/v1/ai/messages",
+            json={"message": "幫我開啟客廳燈"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["data"]["task"]["status"], "succeeded")
+
+    def test_automation_toggle(self):
+        response = self.client.patch(
+            "/api/v1/automations/1/state",
+            json={"enabled": False},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.get_json()["data"]["enabled"])
+
+
+if __name__ == "__main__":
+    unittest.main()
