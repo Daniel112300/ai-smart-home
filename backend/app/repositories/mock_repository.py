@@ -5,7 +5,7 @@ from app.repositories.base_repository import BaseRepository
 
 
 def utc_now():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 class MockRepository(BaseRepository):
@@ -13,8 +13,28 @@ class MockRepository(BaseRepository):
         self.devices = [
             self._device("living_room_light", "客廳燈", "light", "客廳", False, ["turn_on", "turn_off"]),
             self._device("bedroom_light", "臥室燈", "light", "臥室", False, ["turn_on", "turn_off"]),
-            self._device("fan", "循環風扇", "fan", "客廳", True, ["turn_on", "turn_off"]),
-            self._device("air_conditioner", "冷氣", "ir_device", "客廳", False, ["turn_on", "turn_off", "set_temperature"]),
+            self._device(
+                "fan",
+                "循環風扇",
+                "fan",
+                "客廳",
+                True,
+                ["turn_on", "turn_off"],
+                adapter_type="esp32_http",
+                control_path_on="/fan/on",
+                control_path_off="/fan/off",
+            ),
+            self._device(
+                "air_conditioner",
+                "冷氣",
+                "ir_device",
+                "客廳",
+                False,
+                ["turn_on", "turn_off", "set_temperature"],
+                adapter_type="esp32_http",
+                control_path_on="/ac/on",
+                control_path_off="/ac/off",
+            ),
             self._device("relay_device", "Relay Device", "relay", "設備區", False, ["turn_on", "turn_off"]),
         ]
         self.sensor_readings = [
@@ -42,7 +62,18 @@ class MockRepository(BaseRepository):
             "notifications": "待確認",
         }
 
-    def _device(self, device_id, name, device_type, location, is_on, capabilities):
+    def _device(
+        self,
+        device_id,
+        name,
+        device_type,
+        location,
+        is_on,
+        capabilities,
+        adapter_type="mock",
+        control_path_on="/device/on",
+        control_path_off="/device/off",
+    ):
         return {
             "device_id": device_id,
             "name": name,
@@ -52,6 +83,15 @@ class MockRepository(BaseRepository):
             "connection_status": "online",
             "enabled": True,
             "capabilities": capabilities,
+            "adapter_type": adapter_type,
+            "controller_host": None,
+            "controller_port": None,
+            "control_path_on": control_path_on,
+            "control_path_off": control_path_off,
+            "status_path": "/health",
+            "controller_http_method": "GET",
+            "timeout_seconds": 3,
+            "allow_simulation_when_offline": True,
             "updated_at": utc_now(),
         }
 
@@ -103,6 +143,10 @@ class MockRepository(BaseRepository):
         source,
         result,
         error_code=None,
+        message=None,
+        adapter_type="mock",
+        simulated=True,
+        controller_status="unknown",
     ):
         device = self.get_device(device_id)
         if result == "success":
@@ -122,7 +166,10 @@ class MockRepository(BaseRepository):
             "result": result,
             "status": result,
             "error_code": error_code,
-            "message": self._control_message(device["name"], action, result),
+            "message": message or self._control_message(device["name"], action, result),
+            "adapter_type": adapter_type,
+            "simulated": simulated,
+            "controller_status": controller_status,
             "created_at": utc_now(),
         }
         self.history.insert(0, history)

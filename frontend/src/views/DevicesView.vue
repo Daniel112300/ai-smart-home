@@ -53,7 +53,7 @@ async function setEnabled(device, enabled) {
         const response = enabled
             ? await smartHomeService.enableDevice(device.device_id)
             : await smartHomeService.disableDevice(device.device_id);
-        success.value = `${device.name} 已${enabled ? "啟用" : "停用"}${response.data.simulated ? "（模擬控制）" : ""}。`;
+        success.value = response.message;
         await loadDevices();
     } catch (requestError) {
         error.value = requestError.message;
@@ -74,7 +74,13 @@ async function executeAction() {
             device.status === "on" ? "turn_off" : "turn_on",
             "device_page",
         );
-        success.value = `${device.name} Action 執行成功${response.data.simulated ? "（模擬控制）" : ""}。`;
+        if (response.data.adapter === "esp32_http" && !response.data.simulated) {
+            success.value = `${device.name} ESP32 真實控制成功。`;
+        } else if (response.data.adapter === "esp32_http") {
+            success.value = response.message;
+        } else {
+            success.value = `${device.name} Mock 模擬控制成功。`;
+        }
         await loadDevices();
     } catch (requestError) {
         error.value = requestError.message;
@@ -110,13 +116,15 @@ onMounted(loadDevices);
             <article v-for="device in filteredDevices" :key="device.device_id" class="device-card">
                 <div class="device-card-top">
                     <span class="device-large-icon">{{ device.device_type === "ir_device" ? "❄" : "●" }}</span>
-                    <StatusBadge :value="device.connection_status" />
+                    <StatusBadge :value="device.controller_status || 'unknown'" />
                 </div>
                 <h3>{{ device.name }}</h3>
                 <code>{{ device.device_id }}</code>
                 <dl>
                     <div><dt>Type</dt><dd>{{ device.device_type }}</dd></div>
                     <div><dt>Location</dt><dd>{{ device.location }}</dd></div>
+                    <div><dt>Adapter</dt><dd>{{ device.adapter_type === "esp32_http" ? "ESP32 HTTP" : "Mock" }}</dd></div>
+                    <div><dt>Controller</dt><dd><StatusBadge :value="device.controller_status || 'unknown'" /></dd></div>
                     <div><dt>Status</dt><dd><StatusBadge :value="device.status" /></dd></div>
                 </dl>
                 <div class="capability-list">

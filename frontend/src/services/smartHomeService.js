@@ -17,6 +17,9 @@ export const smartHomeService = {
         `/devices/${deviceId}/disable`,
         { source },
     ),
+    controllerStatus: (deviceId) => apiClient.get(
+        `/devices/${deviceId}/controller-status`,
+    ),
     automations: () => apiClient.get("/automations"),
     updateAutomation: (automationId, enabled) => apiClient.patch(
         `/automations/${automationId}/state`,

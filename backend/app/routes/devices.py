@@ -19,6 +19,14 @@ def get_device(device_id):
     return success_response(device)
 
 
+@devices_blueprint.get("/devices/<device_id>/controller-status")
+def get_controller_status(device_id):
+    result, error = current_app.extensions["services"].devices.controller_status(device_id)
+    if error:
+        return error_response(error["message"], error["code"], 404)
+    return success_response(result)
+
+
 @devices_blueprint.patch("/devices/<device_id>")
 def update_device(device_id):
     body = request.get_json(silent=True) or {}
@@ -73,7 +81,15 @@ def execute_action(device_id):
         statuses = {
             "DEVICE_NOT_FOUND": 404,
             "DEVICE_DISABLED": 409,
+            "DEVICE_CONTROLLER_OFFLINE": 503,
+            "DEVICE_CONTROLLER_TIMEOUT": 504,
+            "DEVICE_CONTROLLER_ERROR": 502,
         }
         status = statuses.get(error["code"], 422)
         return error_response(error["message"], error["code"], status)
-    return success_response(device, "設備控制成功。")
+    message = (
+        "ESP32 離線，已使用模擬控制。"
+        if device["simulated"] and device["adapter"] == "esp32_http"
+        else "設備控制成功。"
+    )
+    return success_response(device, message)

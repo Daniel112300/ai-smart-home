@@ -5,6 +5,7 @@ import ConfirmDialog from "../components/ConfirmDialog.vue";
 import PageState from "../components/PageState.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import { smartHomeService } from "../services/smartHomeService";
+import { formatTaipeiTime } from "../utils/dateTime";
 
 
 const dashboard = ref(null);
@@ -49,7 +50,13 @@ async function controlDevice() {
             action,
             "dashboard",
         );
-        success.value = `${device.name} 操作成功${response.data.simulated ? "（模擬控制）" : ""}。`;
+        if (response.data.adapter === "esp32_http" && !response.data.simulated) {
+            success.value = `${device.name} ESP32 真實控制成功。`;
+        } else if (response.data.adapter === "esp32_http") {
+            success.value = response.message;
+        } else {
+            success.value = `${device.name} Mock 模擬控制成功。`;
+        }
         await loadDashboard();
     } catch (requestError) {
         error.value = requestError.message;
@@ -123,7 +130,7 @@ onMounted(loadDashboard);
                         <span class="device-symbol">{{ device.device_type === "ir_device" ? "❄" : "●" }}</span>
                         <span>
                             <strong>{{ controllingDeviceId === device.device_id ? "控制中…" : device.name }}</strong>
-                            <small>{{ device.location }}</small>
+                            <small>{{ device.location }} · {{ device.adapter_type === "esp32_http" ? "ESP32 HTTP" : "Mock" }}</small>
                         </span>
                         <StatusBadge :value="device.status" />
                     </button>
@@ -146,7 +153,7 @@ onMounted(loadDashboard);
                         <span class="activity-dot"></span>
                         <div>
                             <strong>{{ entry.message }}</strong>
-                            <small>{{ new Date(entry.created_at).toLocaleString("zh-TW") }}</small>
+                            <small>{{ formatTaipeiTime(entry.created_at) }}</small>
                         </div>
                         <StatusBadge :value="entry.status" />
                     </article>

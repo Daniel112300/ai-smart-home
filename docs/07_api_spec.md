@@ -101,6 +101,9 @@ Collection 的 `meta` 另包含 `page`、`page_size`、`total_items` 與 `total_
 | `automation_conflict` | 409 | Automation 規則衝突 |
 | `ai_service_unavailable` | 503 | AI 服務暫時不可用 |
 | `hardware_timeout` | 503 | Hardware Interface 逾時 |
+| `DEVICE_CONTROLLER_OFFLINE` | 503 | ESP32 HTTP Controller 無法連線 |
+| `DEVICE_CONTROLLER_TIMEOUT` | 504 | ESP32 HTTP Controller 回應逾時 |
+| `DEVICE_CONTROLLER_ERROR` | 502 | ESP32 HTTP Controller 回傳錯誤或無效內容 |
 | `internal_error` | 500 | 未預期錯誤 |
 
 ## 7. Resource Model
@@ -149,6 +152,7 @@ Collection 的 `meta` 另包含 `page`、`page_size`、`total_items` 與 `total_
 | DELETE | `/api/v1/devices/{device_id}` | 移除 Device 設定；安全條件依 Hardware Specification | 204 |
 | GET | `/api/v1/devices/{device_id}/state` | 取得 Current State | 200 |
 | GET | `/api/v1/devices/{device_id}/capabilities` | 取得 Capability | 200 |
+| GET | `/api/v1/devices/{device_id}/controller-status` | 主動檢查 Device Controller 狀態 | 200 |
 | POST | `/api/v1/devices/{device_id}/actions` | 執行 Fixed Device `turn_on`／`turn_off` Action | 200 |
 | POST | `/api/v1/devices/{device_id}/enable` | 啟用 Device | 200 |
 | POST | `/api/v1/devices/{device_id}/disable` | 停用 Device | 200 |
@@ -164,9 +168,11 @@ Action Request：
 }
 ```
 
-`source` 支援 `dashboard`、`device_page`、`automation` 與 `ai_chat`。成功 Response 的 `data` 回傳更新後的 `device` 與 `simulated`；目前尚未連接實體硬體，因此 `simulated` 為 `true`。
+`source` 支援 `dashboard`、`device_page`、`automation` 與 `ai_chat`。成功 Response 的 `data` 向後相容地回傳更新後的 `device` 與 `simulated`，並增加 `adapter` 與 `controller_status`。`simulated=false` 代表 ESP32 HTTP 真實控制成功；Controller 離線但允許 Fallback 時回傳 `simulated=true`。
 
 Device 不存在時回傳 `404 DEVICE_NOT_FOUND`；Device 已停用時，`turn_on`／`turn_off` 回傳 `409 DEVICE_DISABLED`。每次成功操作必須更新 Device State 並新增 Control History。
+
+所有 API Timestamp 使用 UTC ISO 8601，必須包含 `Z` 或 UTC Offset；顯示時區由 Web Frontend 統一轉換為 Asia/Taipei。
 
 ### 8.3 Dynamic Device Registration
 

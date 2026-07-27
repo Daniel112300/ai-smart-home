@@ -2,6 +2,7 @@ from pathlib import Path
 import sys
 import unittest
 from unittest.mock import MagicMock
+from urllib.error import URLError
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -12,9 +13,13 @@ from app.repositories.mysql_repository import MySqlRepository
 
 class ApiTestCase(unittest.TestCase):
     def setUp(self):
+        def offline_opener(_request, timeout):
+            raise URLError("offline")
+
         self.client = create_app({
             "TESTING": True,
             "USE_MOCK_REPOSITORY": True,
+            "ESP32_HTTP_OPENER": offline_opener,
         }).test_client()
 
     def test_health(self):
@@ -34,11 +39,11 @@ class ApiTestCase(unittest.TestCase):
 
     def test_turn_off_success(self):
         self.client.post(
-            "/api/v1/devices/fan/actions",
+            "/api/v1/devices/bedroom_light/actions",
             json={"action": "turn_on", "source": "dashboard"},
         )
         response = self.client.post(
-            "/api/v1/devices/fan/actions",
+            "/api/v1/devices/bedroom_light/actions",
             json={"action": "turn_off", "source": "dashboard"},
         )
         self.assertEqual(response.status_code, 200)
@@ -113,6 +118,28 @@ class ApiTestCase(unittest.TestCase):
         self.assertEqual(len(recent), 1)
         self.assertEqual(recent[0]["device_id"], "relay_device")
         self.assertEqual(recent[0]["source"], "dashboard")
+
+    def test_controller_status_and_system_status(self):
+        controller_response = self.client.get("/api/v1/devices/fan/controller-status")
+        controller = controller_response.get_json()["data"]
+        self.assertEqual(controller_response.status_code, 200)
+        self.assertEqual(controller["adapter"], "esp32_http")
+        self.assertEqual(controller["controller_status"], "offline")
+        self.assertTrue(controller["last_checked"].endswith("Z"))
+
+        system_response = self.client.get("/api/v1/system-status")
+        esp32 = system_response.get_json()["data"]["esp32_controller"]
+        self.assertEqual(esp32["status"], "offline")
+        self.assertIn("response_time_ms", esp32)
+
+    def test_api_timestamp_contains_timezone(self):
+        self.client.post(
+            "/api/v1/devices/living_room_light/actions",
+            json={"action": "turn_on", "source": "dashboard"},
+        )
+        response = self.client.get("/api/v1/history?type=device_control")
+        timestamp = response.get_json()["data"]["items"][0]["created_at"]
+        self.assertTrue(timestamp.endswith("Z") or "+" in timestamp[-6:])
 
     def test_automation_toggle(self):
         response = self.client.patch(

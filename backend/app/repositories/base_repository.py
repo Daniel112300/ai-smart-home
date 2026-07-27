@@ -28,6 +28,10 @@ class BaseRepository(ABC):
         source,
         result,
         error_code=None,
+        message=None,
+        adapter_type="mock",
+        simulated=True,
+        controller_status="unknown",
     ):
         raise NotImplementedError
 

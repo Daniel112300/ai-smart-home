@@ -2,7 +2,7 @@
 
 AI Smart Home 是以 Raspberry Pi 5 為部署目標，結合 Vue 3、Flask、MySQL 8、ESP32-S3、ESP-Claw 與 AI Agent 的智慧家庭節能控制系統。
 
-目前 Web MVP 可在 Windows 本機啟動，提供 Dashboard、Device、Automation、History、AI Chat、Settings 與 System Status。ESP32-S3、ESP-Claw 與 AI 使用 Mock Service，不代表硬體已實際連線。
+目前 Web MVP 可在 Windows 本機啟動，提供 Dashboard、Device、Automation、History、AI Chat、Settings 與 System Status。Fixed Device 可依設定使用 Mock Adapter 或 ESP32 HTTP Adapter；ESP-Claw 與 AI 尚未實際串接。
 
 ## Technology Stack
 
@@ -69,7 +69,31 @@ python run.py
 
 Backend 預設網址為 `http://127.0.0.1:5000`，Health Endpoint 為 `http://127.0.0.1:5000/api/v1/health`。
 
-### 4. 啟動 Vue Frontend
+### 4. 設定 ESP32 HTTP Adapter
+
+`backend/.env` 可提供安全預設值：
+
+```text
+DEVICE_ADAPTER_DEFAULT=mock
+ESP32_DEFAULT_HOST=YOUR_ESP32_IP
+ESP32_DEFAULT_PORT=80
+ESP32_REQUEST_TIMEOUT_SECONDS=3
+ESP32_ALLOW_SIMULATION_WHEN_OFFLINE=true
+APP_TIMEZONE=Asia/Taipei
+```
+
+Device 的 Database Configuration 優先於 Environment Default。`fan` 與 `air_conditioner` Seed 使用 `esp32_http`，控制路徑分別為 `/fan/on`、`/fan/off`、`/ac/on`、`/ac/off`，Status Path 為 `/health`。
+
+若 ESP32 離線且 `allow_simulation_when_offline` 為 `true`，系統會使用 Mock Fallback 並明確回傳 `simulated: true`；若為 `false`，則回傳 Controller Error，不更新 Device State。
+
+Controller Status：
+
+```text
+GET http://127.0.0.1:5000/api/v1/devices/fan/controller-status
+GET http://127.0.0.1:5000/api/v1/system-status
+```
+
+### 5. 啟動 Vue Frontend
 
 另開一個 PowerShell：
 
@@ -91,7 +115,15 @@ npm run dev
 
 ## MVP 限制
 
-- ESP32-S3 與 ESP-Claw 尚未實際串接。
+- ESP32-S3 只完成可配置 HTTP Adapter；未修改 Firmware、GPIO 或 IR Raw Code。
+- ESP-Claw 尚未實際串接。
 - AI Chat 使用 Mock AI，未呼叫 OpenAI API。
 - Authentication 與 Notifications 為【待確認】。
 - 不包含實際 GPIO、IR Raw Code、雲端部署或正式登入。
+
+## 時間與敏感設定
+
+- MySQL 8 與 API Timestamp 使用 UTC ISO 8601。
+- Web Frontend 統一顯示 Asia/Taipei，格式為 `YYYY/MM/DD HH:mm:ss`。
+- 不覆寫既有 Database Timestamp。
+- 不得提交真實 `.env`、Wi-Fi Password、API Key、Token、MySQL Password 或私人 ESP32 IP。

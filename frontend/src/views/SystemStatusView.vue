@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from "vue";
 import PageState from "../components/PageState.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import { smartHomeService } from "../services/smartHomeService";
+import { formatTaipeiTime } from "../utils/dateTime";
 
 
 const status = ref({});
@@ -14,7 +15,7 @@ const services = computed(() => [
     { key: "flask_backend", name: "Flask Backend", detail: "REST API 與 Service Layer" },
     { key: "mysql", name: "MySQL 8", detail: "正式持久化 Database" },
     { key: "raspberry_pi", name: "Raspberry Pi 5", detail: "最終部署目標" },
-    { key: "esp32_s3", name: "ESP32-S3", detail: "Fixed Control Channel" },
+    { key: "esp32_s3", name: "ESP32 Controller", detail: "Fixed Control Channel" },
     { key: "esp_claw", name: "ESP-Claw", detail: "Dynamic Device Channel" },
     { key: "ai_service", name: "AI Service", detail: "目前使用 Mock AI" },
 ]);
@@ -53,6 +54,10 @@ onMounted(loadStatus);
                 <div>
                     <h3>{{ service.name }}</h3>
                     <p>{{ service.detail }}</p>
+                    <p v-if="service.key === 'esp32_s3' && status.esp32_controller">
+                        Last Checked：{{ formatTaipeiTime(status.esp32_controller.last_checked) }}
+                        · {{ status.esp32_controller.response_time_ms ?? "—" }} ms
+                    </p>
                 </div>
                 <StatusBadge :value="status[service.key] || 'offline'" />
             </article>

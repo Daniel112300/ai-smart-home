@@ -29,7 +29,11 @@ class MySqlRepository(BaseRepository):
             cursor.execute(
                 "SELECT device_id, name, device_type, location, "
                 "COALESCE(current_state, status) AS status, "
-                "connection_status, enabled, updated_at FROM devices ORDER BY name"
+                "connection_status, enabled, adapter_type, controller_host, "
+                "controller_port, control_path_on, control_path_off, status_path, "
+                "controller_http_method, timeout_seconds, "
+                "allow_simulation_when_offline, updated_at "
+                "FROM devices ORDER BY name"
             )
             devices = cursor.fetchall()
             for device in devices:
@@ -88,6 +92,10 @@ class MySqlRepository(BaseRepository):
         source,
         result,
         error_code=None,
+        message=None,
+        adapter_type="mock",
+        simulated=True,
+        controller_status="unknown",
     ):
         with self.connection() as connection:
             cursor = connection.cursor()
@@ -107,8 +115,10 @@ class MySqlRepository(BaseRepository):
                 cursor.execute(
                     "INSERT INTO control_history "
                     "(device_id, action, previous_state, new_state, source, result, "
-                    "result_status, error_code, message, created_at) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, UTC_TIMESTAMP(6))",
+                    "result_status, error_code, message, adapter_type, simulated, "
+                    "controller_status, created_at) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+                    "UTC_TIMESTAMP(6))",
                     (
                         device_id,
                         action,
@@ -118,7 +128,10 @@ class MySqlRepository(BaseRepository):
                         result,
                         result,
                         error_code,
-                        self._control_message(device_id, action, result),
+                        message or self._control_message(device_id, action, result),
+                        adapter_type,
+                        simulated,
+                        controller_status,
                     ),
                 )
                 connection.commit()
@@ -146,7 +159,8 @@ class MySqlRepository(BaseRepository):
             cursor.execute(
                 "SELECT control_history_id, 'device_control' AS history_type, "
                 "device_id, action, previous_state, new_state, source, result, "
-                "result AS status, error_code, message, created_at "
+                "result AS status, error_code, message, adapter_type, simulated, "
+                "controller_status, created_at "
                 "FROM control_history ORDER BY created_at DESC, control_history_id DESC "
                 "LIMIT %s",
                 (limit,),

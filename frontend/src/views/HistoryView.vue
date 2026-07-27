@@ -4,6 +4,7 @@ import { onMounted, ref, watch } from "vue";
 import PageState from "../components/PageState.vue";
 import StatusBadge from "../components/StatusBadge.vue";
 import { smartHomeService } from "../services/smartHomeService";
+import { formatTaipeiTime } from "../utils/dateTime";
 
 
 const result = ref({ items: [], page: 1, total_items: 0, page_size: 10 });
@@ -69,7 +70,11 @@ onMounted(loadHistory);
                             <th>Action</th>
                             <th>State</th>
                             <th>Source</th>
-                            <th>Status</th>
+                            <th>Adapter</th>
+                            <th>Simulated</th>
+                            <th>Controller</th>
+                            <th>Result</th>
+                            <th>Error Code</th>
                             <th>時間</th>
                         </tr>
                     </thead>
@@ -81,8 +86,12 @@ onMounted(loadHistory);
                             <td><code>{{ entry.action || "—" }}</code></td>
                             <td>{{ entry.previous_state || "—" }} → {{ entry.new_state || "—" }}</td>
                             <td><code>{{ entry.source || "—" }}</code></td>
-                            <td><StatusBadge :value="entry.status" /></td>
-                            <td>{{ new Date(entry.created_at).toLocaleString("zh-TW") }}</td>
+                            <td>{{ entry.adapter_type === "esp32_http" ? "ESP32 HTTP" : entry.adapter_type || "—" }}</td>
+                            <td>{{ entry.simulated === true || entry.simulated === 1 ? "Yes" : entry.simulated === false || entry.simulated === 0 ? "No" : "—" }}</td>
+                            <td><StatusBadge :value="entry.controller_status || 'unknown'" /></td>
+                            <td><StatusBadge :value="entry.result || entry.status" /></td>
+                            <td><code>{{ entry.error_code || "—" }}</code></td>
+                            <td>{{ formatTaipeiTime(entry.created_at) }}</td>
                         </tr>
                     </tbody>
                 </table>
