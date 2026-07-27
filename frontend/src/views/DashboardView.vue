@@ -12,6 +12,17 @@ const loading = ref(true);
 const error = ref("");
 const success = ref("");
 const pendingDevice = ref(null);
+const controllingDeviceId = ref("");
+
+function formatTemperature(value) {
+    const parsed = Number.parseFloat(value);
+    return Number.isFinite(parsed) ? parsed.toFixed(1) : "—";
+}
+
+function formatHumidity(value) {
+    const parsed = Number.parseFloat(value);
+    return Number.isFinite(parsed) ? Math.round(parsed).toString() : "—";
+}
 
 async function loadDashboard() {
     loading.value = true;
@@ -28,13 +39,22 @@ async function loadDashboard() {
 async function controlDevice() {
     const device = pendingDevice.value;
     pendingDevice.value = null;
+    controllingDeviceId.value = device.device_id;
+    error.value = "";
+    success.value = "";
     try {
         const action = device.status === "on" ? "turn_off" : "turn_on";
-        await smartHomeService.deviceAction(device.device_id, action);
-        success.value = `${device.name} 操作成功。`;
+        const response = await smartHomeService.deviceAction(
+            device.device_id,
+            action,
+            "dashboard",
+        );
+        success.value = `${device.name} 操作成功${response.data.simulated ? "（模擬控制）" : ""}。`;
         await loadDashboard();
     } catch (requestError) {
         error.value = requestError.message;
+    } finally {
+        controllingDeviceId.value = "";
     }
 }
 
@@ -60,13 +80,13 @@ onMounted(loadDashboard);
             <article class="metric-card temperature">
                 <span class="metric-icon">°</span>
                 <p>室內溫度</p>
-                <strong>{{ dashboard.sensors.temperature?.value }}<small>°C</small></strong>
+                <strong>{{ formatTemperature(dashboard.sensors.temperature?.value) }}<small> °C</small></strong>
                 <span>舒適範圍以上</span>
             </article>
             <article class="metric-card humidity">
                 <span class="metric-icon">◌</span>
                 <p>室內濕度</p>
-                <strong>{{ dashboard.sensors.humidity?.value }}<small>%</small></strong>
+                <strong>{{ formatHumidity(dashboard.sensors.humidity?.value) }}<small> %</small></strong>
                 <span>目前環境讀值</span>
             </article>
             <article class="metric-card presence">
@@ -97,12 +117,12 @@ onMounted(loadDashboard);
                         v-for="device in dashboard.quick_devices"
                         :key="device.device_id"
                         class="quick-device"
-                        :disabled="!device.enabled"
+                        :disabled="!device.enabled || Boolean(controllingDeviceId)"
                         @click="pendingDevice = device"
                     >
                         <span class="device-symbol">{{ device.device_type === "ir_device" ? "❄" : "●" }}</span>
                         <span>
-                            <strong>{{ device.name }}</strong>
+                            <strong>{{ controllingDeviceId === device.device_id ? "控制中…" : device.name }}</strong>
                             <small>{{ device.location }}</small>
                         </span>
                         <StatusBadge :value="device.status" />
@@ -119,6 +139,9 @@ onMounted(loadDashboard);
                     <RouterLink to="/history" class="text-link">完整紀錄</RouterLink>
                 </div>
                 <div class="activity-list">
+                    <div v-if="dashboard.recent_history.length === 0" class="compact-empty">
+                        尚無控制紀錄
+                    </div>
                     <article v-for="entry in dashboard.recent_history" :key="`${entry.created_at}-${entry.message}`">
                         <span class="activity-dot"></span>
                         <div>

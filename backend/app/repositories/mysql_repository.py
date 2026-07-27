@@ -27,7 +27,8 @@ class MySqlRepository(BaseRepository):
         with self.connection() as connection:
             cursor = connection.cursor(dictionary=True)
             cursor.execute(
-                "SELECT device_id, name, device_type, location, status, "
+                "SELECT device_id, name, device_type, location, "
+                "COALESCE(current_state, status) AS status, "
                 "connection_status, enabled, updated_at FROM devices ORDER BY name"
             )
             devices = cursor.fetchall()
@@ -78,6 +79,80 @@ class MySqlRepository(BaseRepository):
             connection.commit()
         return entry
 
+    def persist_device_control(
+        self,
+        device_id,
+        action,
+        previous_state,
+        new_state,
+        source,
+        result,
+        error_code=None,
+    ):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            try:
+                if result == "success" and action in {"enable", "disable"}:
+                    cursor.execute(
+                        "UPDATE devices SET enabled = %s, updated_at = UTC_TIMESTAMP(6) "
+                        "WHERE device_id = %s",
+                        (action == "enable", device_id),
+                    )
+                elif result == "success":
+                    cursor.execute(
+                        "UPDATE devices SET current_state = %s, status = %s, "
+                        "updated_at = UTC_TIMESTAMP(6) WHERE device_id = %s",
+                        (new_state, new_state, device_id),
+                    )
+                cursor.execute(
+                    "INSERT INTO control_history "
+                    "(device_id, action, previous_state, new_state, source, result, "
+                    "result_status, error_code, message, created_at) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, UTC_TIMESTAMP(6))",
+                    (
+                        device_id,
+                        action,
+                        previous_state,
+                        new_state,
+                        source,
+                        result,
+                        result,
+                        error_code,
+                        self._control_message(device_id, action, result),
+                    ),
+                )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+        return {
+            "device": self.get_device(device_id),
+            "history": self.list_control_history(limit=1)[0],
+        }
+
+    def _control_message(self, device_id, action, result):
+        action_labels = {
+            "turn_on": "開啟",
+            "turn_off": "關閉",
+            "enable": "啟用",
+            "disable": "停用",
+        }
+        outcome = "成功" if result == "success" else "失敗"
+        return f"{device_id} {action_labels.get(action, action)}{outcome}。"
+
+    def list_control_history(self, limit=100):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT control_history_id, 'device_control' AS history_type, "
+                "device_id, action, previous_state, new_state, source, result, "
+                "result AS status, error_code, message, created_at "
+                "FROM control_history ORDER BY created_at DESC, control_history_id DESC "
+                "LIMIT %s",
+                (limit,),
+            )
+            return cursor.fetchall()
+
     def list_sensor_readings(self):
         with self.connection() as connection:
             cursor = connection.cursor(dictionary=True)
@@ -111,14 +186,7 @@ class MySqlRepository(BaseRepository):
         )
 
     def list_history(self):
-        with self.connection() as connection:
-            cursor = connection.cursor(dictionary=True)
-            cursor.execute(
-                "SELECT 'device_control' AS history_type, message, device_id, "
-                "result_status AS status, created_at FROM control_history "
-                "ORDER BY created_at DESC LIMIT 100"
-            )
-            return cursor.fetchall()
+        return self.list_control_history()
 
     def get_settings(self):
         with self.connection() as connection:

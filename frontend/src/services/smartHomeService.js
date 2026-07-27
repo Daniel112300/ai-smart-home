@@ -4,11 +4,19 @@ import apiClient from "../api/client";
 export const smartHomeService = {
     dashboard: () => apiClient.get("/dashboard"),
     devices: () => apiClient.get("/devices"),
-    deviceAction: (deviceId, action) => apiClient.post(`/devices/${deviceId}/actions`, {
+    deviceAction: (deviceId, action, source) => apiClient.post(`/devices/${deviceId}/actions`, {
         action,
+        source,
         parameters: {},
     }),
-    updateDevice: (deviceId, enabled) => apiClient.patch(`/devices/${deviceId}`, { enabled }),
+    enableDevice: (deviceId, source = "device_page") => apiClient.post(
+        `/devices/${deviceId}/enable`,
+        { source },
+    ),
+    disableDevice: (deviceId, source = "device_page") => apiClient.post(
+        `/devices/${deviceId}/disable`,
+        { source },
+    ),
     automations: () => apiClient.get("/automations"),
     updateAutomation: (automationId, enabled) => apiClient.patch(
         `/automations/${automationId}/state`,

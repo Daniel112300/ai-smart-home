@@ -24,10 +24,37 @@ def update_device(device_id):
     body = request.get_json(silent=True) or {}
     if "enabled" not in body:
         return error_response("缺少 enabled。", "VALIDATION_FAILED", 422)
-    device = current_app.extensions["services"].devices.set_enabled(device_id, body["enabled"])
-    if not device:
-        return error_response("找不到指定 Device。", "DEVICE_NOT_FOUND", 404)
-    return success_response(device, "Device 設定已更新。")
+    result, error = current_app.extensions["services"].devices.set_enabled(
+        device_id,
+        body["enabled"],
+        body.get("source", "device_page"),
+    )
+    if error:
+        return error_response(error["message"], error["code"], 404)
+    return success_response(result, "Device 設定已更新。")
+
+
+@devices_blueprint.post("/devices/<device_id>/enable")
+def enable_device(device_id):
+    return _set_enabled(device_id, True)
+
+
+@devices_blueprint.post("/devices/<device_id>/disable")
+def disable_device(device_id):
+    return _set_enabled(device_id, False)
+
+
+def _set_enabled(device_id, enabled):
+    body = request.get_json(silent=True) or {}
+    result, error = current_app.extensions["services"].devices.set_enabled(
+        device_id,
+        enabled,
+        body.get("source", "device_page"),
+    )
+    if error:
+        return error_response(error["message"], error["code"], 404)
+    message = "Device 啟用成功。" if enabled else "Device 停用成功。"
+    return success_response(result, message)
 
 
 @devices_blueprint.post("/devices/<device_id>/actions")
@@ -39,9 +66,14 @@ def execute_action(device_id):
     device, error = current_app.extensions["services"].devices.execute_action(
         device_id,
         action,
+        body.get("source", "device_page"),
         body.get("parameters"),
     )
     if error:
-        status = 404 if error["code"] == "DEVICE_NOT_FOUND" else 422
+        statuses = {
+            "DEVICE_NOT_FOUND": 404,
+            "DEVICE_DISABLED": 409,
+        }
+        status = statuses.get(error["code"], 422)
         return error_response(error["message"], error["code"], status)
-    return success_response(device, "Action 執行成功。")
+    return success_response(device, "設備控制成功。")

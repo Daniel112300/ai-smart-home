@@ -403,6 +403,15 @@ code {
     margin-top: 12px;
 }
 
+.compact-empty {
+    align-items: center;
+    color: var(--muted);
+    display: flex;
+    font-size: 0.8rem;
+    justify-content: center;
+    min-height: 140px;
+}
+
 .activity-list article {
     align-items: center;
     border-bottom: 1px solid var(--line);

@@ -17,3 +17,20 @@ class BaseRepository(ABC):
     @abstractmethod
     def add_history(self, entry):
         raise NotImplementedError
+
+    @abstractmethod
+    def persist_device_control(
+        self,
+        device_id,
+        action,
+        previous_state,
+        new_state,
+        source,
+        result,
+        error_code=None,
+    ):
+        raise NotImplementedError
+
+    @abstractmethod
+    def list_control_history(self, limit=100):
+        raise NotImplementedError

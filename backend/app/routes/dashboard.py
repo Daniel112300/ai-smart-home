@@ -11,7 +11,7 @@ def dashboard():
     services = current_app.extensions["services"]
     devices = services.devices.list_devices()
     readings = services.sensors.latest()
-    history = services.repository.list_history()
+    history = services.repository.list_control_history(limit=5)
     settings = services.repository.get_settings()
     return success_response({
         "sensors": readings,
@@ -23,7 +23,7 @@ def dashboard():
             item["connection_status"] == "online" for item in devices
         ),
         "device_count": len(devices),
-        "recent_history": history[:5],
+        "recent_history": history,
         "recent_sensor_readings": services.sensors.readings()[:5],
         "quick_devices": devices[:5],
     })

@@ -40,9 +40,35 @@ def main():
     )
     try:
         cursor = database.cursor()
-        execute_script(cursor, BACKEND_DIR / "migrations" / "001_initial_schema.sql")
-        execute_script(cursor, BACKEND_DIR / "migrations" / "002_seed_data.sql")
-        database.commit()
+        cursor.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations ("
+            "migration_name VARCHAR(255) PRIMARY KEY, "
+            "applied_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6))"
+        )
+        cursor.execute("SELECT COUNT(*) FROM schema_migrations")
+        migration_count = cursor.fetchone()[0]
+        cursor.execute("SHOW TABLES LIKE 'devices'")
+        existing_schema = cursor.fetchone() is not None
+        if existing_schema and migration_count == 0:
+            cursor.executemany(
+                "INSERT INTO schema_migrations (migration_name) VALUES (%s)",
+                [("001_initial_schema.sql",), ("002_seed_data.sql",)],
+            )
+            database.commit()
+
+        cursor.execute("SELECT migration_name FROM schema_migrations")
+        applied = {row[0] for row in cursor.fetchall()}
+        for migration in sorted((BACKEND_DIR / "migrations").glob("*.sql")):
+            if migration.name in applied:
+                print(f"Skipped: {migration.name}")
+                continue
+            execute_script(cursor, migration)
+            cursor.execute(
+                "INSERT INTO schema_migrations (migration_name) VALUES (%s)",
+                (migration.name,),
+            )
+            database.commit()
+            print(f"Applied: {migration.name}")
         print("MySQL Database 初始化完成。")
     finally:
         database.close()

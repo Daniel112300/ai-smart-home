@@ -149,19 +149,24 @@ Collection 的 `meta` 另包含 `page`、`page_size`、`total_items` 與 `total_
 | DELETE | `/api/v1/devices/{device_id}` | 移除 Device 設定；安全條件依 Hardware Specification | 204 |
 | GET | `/api/v1/devices/{device_id}/state` | 取得 Current State | 200 |
 | GET | `/api/v1/devices/{device_id}/capabilities` | 取得 Capability | 200 |
-| POST | `/api/v1/devices/{device_id}/actions` | 建立 Fixed Device Action Task | 202 |
+| POST | `/api/v1/devices/{device_id}/actions` | 執行 Fixed Device `turn_on`／`turn_off` Action | 200 |
+| POST | `/api/v1/devices/{device_id}/enable` | 啟用 Device | 200 |
+| POST | `/api/v1/devices/{device_id}/disable` | 停用 Device | 200 |
 
 Action Request：
 
 ```json
 {
     "action": "turn_on",
+    "source": "device_page",
     "parameters": {},
     "request_key": "client_unique_key"
 }
 ```
 
-Response 的 `data` 回傳 Task Summary；`request_key` 用於避免使用者重複提交，保存期限【待確認】。
+`source` 支援 `dashboard`、`device_page`、`automation` 與 `ai_chat`。成功 Response 的 `data` 回傳更新後的 `device` 與 `simulated`；目前尚未連接實體硬體，因此 `simulated` 為 `true`。
+
+Device 不存在時回傳 `404 DEVICE_NOT_FOUND`；Device 已停用時，`turn_on`／`turn_off` 回傳 `409 DEVICE_DISABLED`。每次成功操作必須更新 Device State 並新增 Control History。
 
 ### 8.3 Dynamic Device Registration
 

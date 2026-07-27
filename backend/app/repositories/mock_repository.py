@@ -28,7 +28,6 @@ class MockRepository(BaseRepository):
             self._automation(3, "低溫自動關冷氣", "temperature < 25", "air_conditioner = on", "關閉冷氣", True),
         ]
         self.history = [
-            self._history("device_control", "冷氣已關閉", "air_conditioner", "success"),
             self._history("sensor", "溫度 27.2°C", "temperature_sensor", "success"),
             self._history("automation", "高溫有人規則已檢查", None, "success"),
             self._history("ai_interaction", "查詢目前室溫", None, "success"),
@@ -94,6 +93,57 @@ class MockRepository(BaseRepository):
         entry = {**entry, "created_at": utc_now()}
         self.history.insert(0, entry)
         return deepcopy(entry)
+
+    def persist_device_control(
+        self,
+        device_id,
+        action,
+        previous_state,
+        new_state,
+        source,
+        result,
+        error_code=None,
+    ):
+        device = self.get_device(device_id)
+        if result == "success":
+            updates = (
+                {"enabled": new_state == "enabled"}
+                if action in {"enable", "disable"}
+                else {"status": new_state}
+            )
+            device = self.update_device(device_id, updates)
+        history = {
+            "history_type": "device_control",
+            "device_id": device_id,
+            "action": action,
+            "previous_state": previous_state,
+            "new_state": new_state,
+            "source": source,
+            "result": result,
+            "status": result,
+            "error_code": error_code,
+            "message": self._control_message(device["name"], action, result),
+            "created_at": utc_now(),
+        }
+        self.history.insert(0, history)
+        return {"device": deepcopy(device), "history": deepcopy(history)}
+
+    def _control_message(self, device_name, action, result):
+        action_labels = {
+            "turn_on": "開啟",
+            "turn_off": "關閉",
+            "enable": "啟用",
+            "disable": "停用",
+        }
+        outcome = "成功" if result == "success" else "失敗"
+        return f"{device_name}{action_labels.get(action, action)}{outcome}。"
+
+    def list_control_history(self, limit=100):
+        controls = [
+            entry for entry in self.history
+            if entry["history_type"] == "device_control"
+        ]
+        return deepcopy(controls[:limit])
 
     def list_sensor_readings(self):
         return deepcopy(self.sensor_readings)

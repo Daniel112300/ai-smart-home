@@ -61,12 +61,26 @@ onMounted(loadHistory);
         <section class="panel table-panel">
             <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Type</th><th>內容</th><th>Device ID</th><th>Status</th><th>時間</th></tr></thead>
+                    <thead>
+                        <tr>
+                            <th>Type</th>
+                            <th>內容</th>
+                            <th>Device ID</th>
+                            <th>Action</th>
+                            <th>State</th>
+                            <th>Source</th>
+                            <th>Status</th>
+                            <th>時間</th>
+                        </tr>
+                    </thead>
                     <tbody>
                         <tr v-for="entry in result.items" :key="`${entry.created_at}-${entry.message}`">
                             <td><span class="type-label">{{ entry.history_type }}</span></td>
                             <td>{{ entry.message }}</td>
                             <td><code>{{ entry.device_id || "—" }}</code></td>
+                            <td><code>{{ entry.action || "—" }}</code></td>
+                            <td>{{ entry.previous_state || "—" }} → {{ entry.new_state || "—" }}</td>
+                            <td><code>{{ entry.source || "—" }}</code></td>
                             <td><StatusBadge :value="entry.status" /></td>
                             <td>{{ new Date(entry.created_at).toLocaleString("zh-TW") }}</td>
                         </tr>

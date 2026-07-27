@@ -13,6 +13,8 @@ const error = ref("");
 const success = ref("");
 const query = ref("");
 const pendingAction = ref(null);
+const pendingDisable = ref(null);
+const busyDeviceId = ref("");
 
 const filteredDevices = computed(() => {
     const keyword = query.value.toLowerCase();
@@ -36,28 +38,55 @@ async function loadDevices() {
 }
 
 async function toggleEnabled(device) {
+    if (device.enabled) {
+        pendingDisable.value = device;
+        return;
+    }
+    await setEnabled(device, true);
+}
+
+async function setEnabled(device, enabled) {
+    busyDeviceId.value = device.device_id;
+    error.value = "";
+    success.value = "";
     try {
-        await smartHomeService.updateDevice(device.device_id, !device.enabled);
-        success.value = `${device.name} 已${device.enabled ? "停用" : "啟用"}。`;
+        const response = enabled
+            ? await smartHomeService.enableDevice(device.device_id)
+            : await smartHomeService.disableDevice(device.device_id);
+        success.value = `${device.name} 已${enabled ? "啟用" : "停用"}${response.data.simulated ? "（模擬控制）" : ""}。`;
         await loadDevices();
     } catch (requestError) {
         error.value = requestError.message;
+    } finally {
+        busyDeviceId.value = "";
     }
 }
 
 async function executeAction() {
     const device = pendingAction.value;
     pendingAction.value = null;
+    busyDeviceId.value = device.device_id;
+    error.value = "";
+    success.value = "";
     try {
-        await smartHomeService.deviceAction(
+        const response = await smartHomeService.deviceAction(
             device.device_id,
             device.status === "on" ? "turn_off" : "turn_on",
+            "device_page",
         );
-        success.value = `${device.name} Action 執行成功。`;
+        success.value = `${device.name} Action 執行成功${response.data.simulated ? "（模擬控制）" : ""}。`;
         await loadDevices();
     } catch (requestError) {
         error.value = requestError.message;
+    } finally {
+        busyDeviceId.value = "";
     }
+}
+
+async function confirmDisable() {
+    const device = pendingDisable.value;
+    pendingDisable.value = null;
+    await setEnabled(device, false);
 }
 
 onMounted(loadDevices);
@@ -94,15 +123,19 @@ onMounted(loadDevices);
                     <span v-for="capability in device.capabilities" :key="capability">{{ capability }}</span>
                 </div>
                 <div class="card-actions">
-                    <button class="button secondary" @click="toggleEnabled(device)">
-                        {{ device.enabled ? "Disable" : "Enable" }}
+                    <button
+                        class="button secondary"
+                        :disabled="Boolean(busyDeviceId)"
+                        @click="toggleEnabled(device)"
+                    >
+                        {{ busyDeviceId === device.device_id ? "處理中…" : device.enabled ? "Disable" : "Enable" }}
                     </button>
                     <button
                         class="button primary"
-                        :disabled="!device.enabled || device.connection_status !== 'online'"
+                        :disabled="!device.enabled || Boolean(busyDeviceId)"
                         @click="pendingAction = device"
                     >
-                        {{ device.status === "on" ? "關閉" : "開啟" }}
+                        {{ busyDeviceId === device.device_id ? "控制中…" : device.status === "on" ? "關閉" : "開啟" }}
                     </button>
                 </div>
             </article>
@@ -114,5 +147,12 @@ onMounted(loadDevices);
         :message="pendingAction ? `此操作將${pendingAction.status === 'on' ? '關閉' : '開啟'}${pendingAction.name}。` : ''"
         @cancel="pendingAction = null"
         @confirm="executeAction"
+    />
+    <ConfirmDialog
+        :open="Boolean(pendingDisable)"
+        title="確認停用 Device"
+        :message="pendingDisable ? `停用後將無法控制${pendingDisable.name}，確定要繼續嗎？` : ''"
+        @cancel="pendingDisable = null"
+        @confirm="confirmDisable"
     />
 </template>
