@@ -138,6 +138,12 @@ class MockRepository(BaseRepository):
             self._history("ai_interaction", "查詢目前室溫", None, "success"),
             self._history("error", "ESP32-S3 尚未連線（展示模式）", None, "warning"),
         ]
+        self.energy_budgets = []
+        self.comfort_preferences = None
+        self.schedule_cache = []
+        self.weather_cache = []
+        self.decision_contexts = []
+        self.decision_history = []
         self.settings = {
             "system_mode": "auto",
             "temperature_threshold": 26,
@@ -837,3 +843,40 @@ class MockRepository(BaseRepository):
         allowed = {"system_mode", "temperature_threshold", "language"}
         self.settings.update({key: value for key, value in updates.items() if key in allowed})
         return deepcopy(self.settings)
+
+    def get_current_energy_budget(self):
+        return deepcopy(self.energy_budgets[-1]) if self.energy_budgets else None
+
+    def get_comfort_preferences(self):
+        return deepcopy(self.comfort_preferences)
+
+    def cache_schedule(self, schedule):
+        self.schedule_cache.append(deepcopy(schedule))
+        return deepcopy(schedule)
+
+    def cache_weather(self, weather):
+        self.weather_cache.append(deepcopy(weather))
+        return deepcopy(weather)
+
+    def save_decision_context(self, context):
+        item = {
+            **deepcopy(context),
+            "id": len(self.decision_contexts) + 1,
+        }
+        self.decision_contexts.append(item)
+        return deepcopy(item)
+
+    def save_decision_history(self, context, decision):
+        item = {
+            **deepcopy(decision),
+            "id": len(self.decision_history) + 1,
+            "input": deepcopy(context),
+        }
+        self.decision_history.insert(0, item)
+        return deepcopy(item)
+
+    def get_latest_decision(self):
+        return deepcopy(self.decision_history[0]) if self.decision_history else None
+
+    def list_decision_history(self, limit=100):
+        return deepcopy(self.decision_history[:limit])

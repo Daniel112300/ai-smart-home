@@ -1,6 +1,7 @@
 from app.routes.ai import ai_blueprint
 from app.routes.automations import automations_blueprint
 from app.routes.dashboard import dashboard_blueprint
+from app.routes.decision import decision_blueprint
 from app.routes.devices import devices_blueprint
 from app.routes.history import history_blueprint
 from app.routes.registry import registry_blueprint
@@ -12,6 +13,7 @@ from app.routes.system import system_blueprint
 def register_blueprints(app):
     for blueprint in (
         dashboard_blueprint,
+        decision_blueprint,
         devices_blueprint,
         sensors_blueprint,
         automations_blueprint,

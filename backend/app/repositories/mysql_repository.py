@@ -1099,3 +1099,130 @@ class MySqlRepository(BaseRepository):
                     )
             connection.commit()
         return self.get_settings()
+
+    def get_current_energy_budget(self):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT period, budget_kwh, used_kwh, "
+                "(budget_kwh-used_kwh) AS remaining_kwh, "
+                "(used_kwh/budget_kwh) AS usage_ratio, status, source, updated_at "
+                "FROM energy_budget WHERE budget_date=UTC_DATE() "
+                "ORDER BY updated_at DESC LIMIT 1"
+            )
+            return cursor.fetchone()
+
+    def get_comfort_preferences(self):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT preferred_temperature, preferred_humidity, "
+                "sleep_temperature, away_temperature, source "
+                "FROM comfort_preferences WHERE profile_key='default' LIMIT 1"
+            )
+            return cursor.fetchone()
+
+    def cache_schedule(self, schedule):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO schedule_cache "
+                "(provider, schedule_date, payload_json, fetched_at, expires_at) "
+                "VALUES (%s,%s,%s,UTC_TIMESTAMP(6),"
+                "DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 HOUR))",
+                (
+                    schedule["provider"], schedule["date"],
+                    json.dumps(schedule, default=str, ensure_ascii=False),
+                ),
+            )
+            connection.commit()
+        return schedule
+
+    def cache_weather(self, weather):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO weather_cache "
+                "(provider, payload_json, observed_at, fetched_at, expires_at) "
+                "VALUES (%s,%s,%s,UTC_TIMESTAMP(6),"
+                "DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 MINUTE))",
+                (
+                    weather["provider"],
+                    json.dumps(weather, default=str, ensure_ascii=False),
+                    weather["observed_at"],
+                ),
+            )
+            connection.commit()
+        return weather
+
+    def save_decision_context(self, context):
+        json_value = lambda value: json.dumps(
+            value, default=str, ensure_ascii=False
+        )
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO decision_context "
+                "(environment_json, weather_json, calendar_json, budget_json, "
+                "comfort_json, devices_json, automation_json, memory_json, "
+                "full_context_json) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    json_value(context["environment"]),
+                    json_value(context["weather"]),
+                    json_value(context["calendar"]),
+                    json_value(context["budget"]),
+                    json_value(context["comfort"]),
+                    json_value(context["devices"]),
+                    json_value(context["automation"]),
+                    json_value(context["memory"]),
+                    json_value(context),
+                ),
+            )
+            context_id = cursor.lastrowid
+            connection.commit()
+        return {**context, "id": context_id}
+
+    def save_decision_history(self, context, decision):
+        json_value = lambda value: json.dumps(
+            value, default=str, ensure_ascii=False
+        )
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO decision_history "
+                "(context_id, input_json, analysis_json, recommendation, confidence, "
+                "explanation, suggested_tool_json, execution_json, source, created_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    context["id"], json_value(context), json_value(decision["analysis"]),
+                    decision["recommendation"], decision["confidence"],
+                    decision["explanation"], json_value(decision.get("suggested_tool")),
+                    json_value(decision["execution"]), decision["source"],
+                    decision["created_at"],
+                ),
+            )
+            decision_id = cursor.lastrowid
+            connection.commit()
+        return {**decision, "id": decision_id, "input": context}
+
+    def get_latest_decision(self):
+        items = self.list_decision_history(1)
+        return items[0] if items else None
+
+    def list_decision_history(self, limit=100):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT id, context_id, input_json AS input, "
+                "analysis_json AS analysis, recommendation, confidence, explanation, "
+                "suggested_tool_json AS suggested_tool, execution_json AS execution, "
+                "source, created_at FROM decision_history "
+                "ORDER BY created_at DESC, id DESC LIMIT %s",
+                (limit,),
+            )
+            items = cursor.fetchall()
+        for item in items:
+            for field in ("input", "analysis", "suggested_tool", "execution"):
+                if isinstance(item.get(field), str):
+                    item[field] = json.loads(item[field])
+        return items

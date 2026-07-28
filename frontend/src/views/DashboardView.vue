@@ -173,6 +173,22 @@ onBeforeUnmount(() => {
             </article>
         </section>
 
+        <section class="panel decision-summary">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">Decision Summary · Mock</p>
+                    <h2>{{ dashboard.decision?.recommendation }}</h2>
+                </div>
+                <strong>{{ Math.round((dashboard.decision?.confidence || 0) * 100) }}%</strong>
+            </div>
+            <p>{{ dashboard.decision?.explanation }}</p>
+            <div class="decision-facts">
+                <span>Comfort Score：{{ dashboard.decision?.comfort_score ?? "—" }}</span>
+                <span>Energy：{{ dashboard.decision?.energy_status || "unknown" }}</span>
+                <span>{{ formatTaipeiTime(dashboard.decision?.created_at) }}</span>
+            </div>
+        </section>
+
         <div class="two-column">
             <section class="panel">
                 <div class="section-heading">

@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, ref } from "vue";
+import { nextTick, onMounted, ref } from "vue";
 
 import { smartHomeService } from "../services/smartHomeService";
 
@@ -8,6 +8,10 @@ const message = ref("");
 const sending = ref(false);
 const error = ref("");
 const chatList = ref(null);
+const decision = ref(null);
+const context = ref(null);
+const decisionHistory = ref([]);
+const decisionLoading = ref(true);
 const messages = ref([
     {
         role: "assistant",
@@ -47,9 +51,72 @@ async function scrollToBottom() {
     await nextTick();
     chatList.value?.scrollTo({ top: chatList.value.scrollHeight, behavior: "smooth" });
 }
+
+async function loadDecisionWorkspace(refresh = false) {
+    decisionLoading.value = true;
+    try {
+        const [decisionResponse, contextResponse, historyResponse] = await Promise.all([
+            refresh
+                ? smartHomeService.decisionRecommendation()
+                : smartHomeService.decisionRecommendation(),
+            smartHomeService.decisionContext(),
+            smartHomeService.decisionHistory({ limit: 8 }),
+        ]);
+        decision.value = decisionResponse.data;
+        context.value = contextResponse.data;
+        decisionHistory.value = historyResponse.data;
+    } catch (requestError) {
+        error.value = requestError.message;
+    } finally {
+        decisionLoading.value = false;
+    }
+}
+
+onMounted(loadDecisionWorkspace);
 </script>
 
 <template>
+    <section class="page-intro">
+        <div>
+            <p class="eyebrow">AI Workspace · Mock Providers</p>
+            <h2>Decision Engine</h2>
+            <p>整合 Environment、Budget、Weather、Calendar、Presence、Comfort、Device 與 Automation Context。</p>
+        </div>
+        <button class="button secondary" :disabled="decisionLoading" @click="loadDecisionWorkspace(true)">
+            {{ decisionLoading ? "分析中…" : "重新分析" }}
+        </button>
+    </section>
+    <section v-if="decision" class="decision-workspace">
+        <article class="panel decision-recommendation">
+            <p class="eyebrow">Current Recommendation</p>
+            <h2>{{ decision.recommendation }}</h2>
+            <strong class="confidence">{{ Math.round(decision.confidence * 100) }}%</strong>
+            <p>{{ decision.explanation }}</p>
+            <div class="notice info-notice">
+                {{ decision.execution.reason }}
+            </div>
+        </article>
+        <article class="panel">
+            <p class="eyebrow">Current Context</p>
+            <div class="context-grid">
+                <span>Indoor：{{ context?.environment?.indoor_temperature ?? "—" }} °C</span>
+                <span>Humidity：{{ context?.environment?.indoor_humidity ?? "—" }} %</span>
+                <span>Presence：{{ context?.presence?.state || "unknown" }}</span>
+                <span>Weather：{{ context?.weather?.weather || "unknown" }}</span>
+                <span>Comfort：{{ context?.comfort?.comfort_score ?? "—" }}</span>
+                <span>Budget：{{ context?.budget?.remaining_kwh ?? "—" }} kWh</span>
+                <span>Energy：{{ context?.energy?.predicted_daily_kwh ?? "—" }} kWh/day</span>
+                <span>Automation：{{ context?.automation?.active_count || 0 }} active</span>
+            </div>
+        </article>
+        <article class="panel decision-timeline">
+            <p class="eyebrow">Decision Timeline</p>
+            <div v-for="item in decisionHistory" :key="item.id" class="timeline-item">
+                <strong>{{ item.recommendation }}</strong>
+                <span>{{ Math.round(item.confidence * 100) }}% · {{ item.source }}</span>
+            </div>
+        </article>
+    </section>
     <section class="chat-shell">
         <aside class="chat-info">
             <div class="ai-orb">AI</div>

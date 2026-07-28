@@ -15,6 +15,7 @@ def dashboard():
     settings = services.repository.get_settings()
     automation_status = services.automation_engine.get_engine_status()
     recent_automation = services.automations.list_executions()[:5]
+    decision = services.decision_engine.current_recommendation()
     return success_response({
         "sensors": {
             key: environment.get(key)
@@ -39,5 +40,14 @@ def dashboard():
             "engine_status": automation_status["status"],
             "last_evaluation_at": automation_status.get("last_evaluation_at"),
             "recent_executions": recent_automation,
+        },
+        "decision": {
+            "recommendation": decision["recommendation"],
+            "confidence": decision["confidence"],
+            "explanation": decision["explanation"],
+            "comfort_score": decision["analysis"].get("comfort_score"),
+            "energy_status": decision["analysis"].get("budget_status"),
+            "source": decision["source"],
+            "created_at": decision["created_at"],
         },
     })

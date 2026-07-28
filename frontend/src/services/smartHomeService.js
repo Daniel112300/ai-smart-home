@@ -74,6 +74,13 @@ export const smartHomeService = {
     ),
     automationEngineStatus: () => apiClient.get("/automation-engine/status"),
     evaluateAutomations: () => apiClient.post("/automation-engine/evaluate", {}),
+    decisionContext: () => apiClient.get("/decision/context"),
+    decisionRecommendation: () => apiClient.get("/decision/recommendation"),
+    decisionBudget: () => apiClient.get("/decision/budget"),
+    decisionEnvironment: () => apiClient.get("/decision/environment"),
+    decisionWeather: () => apiClient.get("/decision/weather"),
+    decisionSchedule: () => apiClient.get("/decision/schedule"),
+    decisionHistory: (params = {}) => apiClient.get("/decision/history", { params }),
     updateAutomation: (automationId, enabled) => apiClient.patch(
         `/automations/${automationId}/state`,
         { enabled },

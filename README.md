@@ -170,3 +170,8 @@ SensorService → AutomationEngine → DeviceControlService
 Rule 支援 `sensor_change`、`schedule`、`interval`、`manual` Trigger，以及白名單 Condition Operator。所有 Device Action 均透過 `DeviceControlService` 並以 `source=automation` 寫入 `control_history`；Automation 不直接操作 GPIO、ESP32、ESP-Claw、Device State 或 Sensor Table。
 
 排程器使用 APScheduler，Evaluation 與 Schedule Job 均限制單一執行實例。Seed Rule 預設停用且標示 `development_seed=true`，需由組員確認 Device 與門檻後才可啟用。
+## AI Decision Engine
+
+AI Decision Engine 使用本機 deterministic Mock 分析，整合 Environment、Budget、Energy、Weather、Calendar、Presence、Comfort、Device、Automation 與 Memory Context。
+
+目前 AI、Calendar、Weather 與 Speech Provider 全部為 Mock，不使用 OpenAI SDK、Google API、OAuth、外部 Weather API 或 API Key。Decision Engine 僅提供 Recommendation、Confidence、Explanation 與 Suggested Tool，不會自行控制 Device。

@@ -352,3 +352,8 @@ Migration `007_automation_engine.sql` 擴充 `automation_rules`，並建立：
 - `automation_engine_status`：singleton Engine／Scheduler 狀態。
 
 `conditions_json`、`actions_json`、`days_of_week_json` 使用 MySQL 8 JSON。Database Timestamp 使用 UTC；Rule timezone 預設為 `Asia/Taipei`。Execution 與 Action 皆有 Foreign Key 及查詢索引。
+## AI Decision Engine Schema
+
+Migration `010_ai_decision_engine.sql` 建立 `energy_budget`、`energy_usage`、`energy_prediction`、`comfort_preferences`、`schedule_cache`、`weather_cache`、`decision_context` 與 `decision_history`。
+
+Context、Analysis、Suggested Tool 與 Execution 使用 MySQL 8 JSON；Timestamp 使用 UTC；Decision History 以 Foreign Key 連結 Decision Context，並依時間、Confidence 與 Source 建立 Index。

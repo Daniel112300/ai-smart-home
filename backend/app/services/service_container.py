@@ -15,6 +15,19 @@ from app.services.device_registry_service import DeviceRegistryService
 from app.services.port_validation_service import PortValidationService
 from app.services.sensor_service import SensorService
 from app.services.system_health_service import SystemHealthService
+from app.providers.ai.mock import MockAiProvider
+from app.providers.calendar.mock import MockCalendarProvider
+from app.providers.speech.mock import MockSpeechProvider
+from app.providers.weather.mock import MockWeatherProvider
+from app.services.budget_service import BudgetService
+from app.services.comfort_analyzer_service import ComfortAnalyzerService
+from app.services.context_builder_service import ContextBuilderService
+from app.services.decision_engine_service import DecisionEngineService
+from app.services.energy_estimator_service import EnergyEstimatorService
+from app.services.environment_analyzer_service import EnvironmentAnalyzerService
+from app.services.presence_analyzer_service import PresenceAnalyzerService
+from app.services.schedule_analyzer_service import ScheduleAnalyzerService
+from app.services.weather_analyzer_service import WeatherAnalyzerService
 
 
 class ServiceContainer:
@@ -73,6 +86,36 @@ class ServiceContainer:
         self.automation_scheduler = AutomationScheduler(
             self.automation_engine,
             config["APP_TIMEZONE"],
+        )
+        self.ai_provider = MockAiProvider()
+        self.calendar_provider = MockCalendarProvider()
+        self.weather_provider = MockWeatherProvider()
+        self.speech_provider = MockSpeechProvider()
+        self.budget = BudgetService(self.repository)
+        self.energy_estimator = EnergyEstimatorService(self.repository)
+        self.environment_analyzer = EnvironmentAnalyzerService(self.sensors)
+        self.presence_analyzer = PresenceAnalyzerService(self.sensors)
+        self.comfort_analyzer = ComfortAnalyzerService(self.repository)
+        self.schedule_analyzer = ScheduleAnalyzerService(
+            self.repository, self.calendar_provider
+        )
+        self.weather_analyzer = WeatherAnalyzerService(
+            self.repository, self.weather_provider
+        )
+        self.context_builder = ContextBuilderService(
+            self.repository,
+            self.budget,
+            self.energy_estimator,
+            self.environment_analyzer,
+            self.presence_analyzer,
+            self.comfort_analyzer,
+            self.schedule_analyzer,
+            self.weather_analyzer,
+            self.devices,
+            self.automations,
+        )
+        self.decision_engine = DecisionEngineService(
+            self.repository, self.context_builder, self.ai_provider
         )
         self.ai_chat = AIChatService(self.devices, self.sensors)
         self.health = SystemHealthService(

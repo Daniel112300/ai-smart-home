@@ -268,3 +268,8 @@ Automation Page 提供 Rule 列表、Enabled 狀態、Trigger、Condition、Acti
 建立／編輯使用五步驟 Wizard：基本資料、Trigger／Condition、排程與 cooldown、Active Registry Device／Action、確認。使用者只能選擇結構化欄位，不可輸入 SQL、Python、GPIO 或任意 URL。
 
 Dashboard 顯示 Active Automation Count、Engine Status 與 Last Evaluation；History 提供 Automation Execution 篩選；System Status 顯示 Scheduler、最近成功／失敗、Active Rule 與 Running Execution。
+## AI Decision Workspace
+
+Dashboard 顯示 Current Recommendation、Comfort Score、Energy Status、Confidence 與更新時間。
+
+AI Workspace 顯示 Current Context、Recommendation、Confidence、Explanation 與 Decision Timeline，並明確標示 Mock Provider。Recommendation 不代表 Device 已執行；需顯示 `not_executed` 安全說明。

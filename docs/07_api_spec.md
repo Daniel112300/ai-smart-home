@@ -347,3 +347,16 @@ Flask API：
 | POST | `/api/v1/automation-engine/evaluate` | 開發環境手動 Evaluate |
 
 Condition 使用 `conditions_json`，Action 使用 `actions_json`。錯誤碼包含 `AUTOMATION_NOT_FOUND`、`INVALID_AUTOMATION_RULE`、`INVALID_CONDITION`、`INVALID_ACTION`、`SENSOR_DATA_UNAVAILABLE`、`DEVICE_NOT_AVAILABLE`、`AUTOMATION_COOLDOWN_ACTIVE`、`AUTOMATION_ALREADY_RUNNING`、`AUTOMATION_EXECUTION_FAILED`、`AUTOMATION_ENGINE_DISABLED`。
+## AI Decision API
+
+| Method | Path | 用途 |
+|---|---|---|
+| GET | `/api/v1/decision/context` | 建立目前 Decision Context |
+| GET | `/api/v1/decision/recommendation` | 產生並保存 Mock Recommendation |
+| GET | `/api/v1/decision/budget` | 今日 Budget |
+| GET | `/api/v1/decision/environment` | Environment Analysis |
+| GET | `/api/v1/decision/weather` | Mock Weather |
+| GET | `/api/v1/decision/schedule` | Mock Calendar |
+| GET | `/api/v1/decision/history` | Decision Timeline |
+
+目前所有 Provider 均為 Mock；API 不接受外部 Provider Credential。

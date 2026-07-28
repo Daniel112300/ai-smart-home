@@ -162,3 +162,18 @@ Fixed Control Channel 與 Dynamic Device Channel 保持分離。只有 `provisio
 | DeviceControlService | 執行 Automation Device Action | 為唯一固定設備控制入口 |
 
 Automation Context 僅由 `SensorService.get_automation_context()` 提供。未來 AI Agent 僅能呼叫 AutomationService 的結構化介面，不得產生或執行 SQL、Python、GPIO 或任意 URL。
+## AI Decision Engine 模組
+
+| 模組 | 責任 |
+|---|---|
+| BudgetService | 提供今日 Energy Budget 與使用狀態 |
+| EnergyEstimatorService | 估算 Device 用電與每日預測 |
+| EnvironmentAnalyzerService | 整合室內 Sensor 與室外 Mock Weather |
+| PresenceAnalyzerService | 分析 Presence、Idle、Away 與 Occupied Duration |
+| ComfortAnalyzerService | 依偏好計算 Comfort Score |
+| ScheduleAnalyzerService | 取得 Mock Calendar Context |
+| WeatherAnalyzerService | 取得 Mock Weather Context |
+| ContextBuilderService | 建立標準 Decision Context |
+| DecisionEngineService | 產生 Recommendation、Confidence、Explanation 與 Suggested Tool |
+
+Decision Engine 不直接控制 Device。Suggested Tool 必須標示需確認，後續執行仍須經既有 Service Layer。
