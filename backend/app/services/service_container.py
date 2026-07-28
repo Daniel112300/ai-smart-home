@@ -23,8 +23,11 @@ from app.services.system_health_service import SystemHealthService
 from app.providers.ai.mock import MockAiProvider
 from app.providers.ai.openai import OpenAiProvider
 from app.providers.calendar.mock import MockCalendarProvider
+from app.providers.calendar.google import GoogleCalendarProvider
 from app.providers.speech.mock import MockSpeechProvider
 from app.providers.weather.mock import MockWeatherProvider
+from app.providers.weather.real import RealWeatherProvider
+from app.services.calendar_service import CalendarService
 from app.services.budget_service import BudgetService
 from app.services.comfort_analyzer_service import ComfortAnalyzerService
 from app.services.context_builder_service import ContextBuilderService
@@ -34,6 +37,8 @@ from app.services.environment_analyzer_service import EnvironmentAnalyzerService
 from app.services.presence_analyzer_service import PresenceAnalyzerService
 from app.services.schedule_analyzer_service import ScheduleAnalyzerService
 from app.services.weather_analyzer_service import WeatherAnalyzerService
+from app.services.settings_service import SettingsService
+from app.services.provider_status_service import ProviderStatusService
 
 
 class ServiceContainer:
@@ -99,10 +104,22 @@ class ServiceContainer:
             if config["AI_PROVIDER"] == "openai"
             else self.mock_ai_provider
         )
-        self.calendar_provider = MockCalendarProvider()
-        self.weather_provider = MockWeatherProvider()
+        self.calendar_provider = (
+            GoogleCalendarProvider(
+                self.repository, config, config["APP_TIMEZONE"],
+                service_builder=config.get("GOOGLE_CALENDAR_SERVICE_BUILDER"),
+            )
+            if config["CALENDAR_PROVIDER"] == "google"
+            else MockCalendarProvider()
+        )
+        self.weather_provider = (
+            RealWeatherProvider(config, opener=config.get("WEATHER_HTTP_OPENER"))
+            if config["WEATHER_PROVIDER"] == "real"
+            else MockWeatherProvider()
+        )
         self.speech_provider = MockSpeechProvider()
         self.budget = BudgetService(self.repository)
+        self.settings_service = SettingsService(self.repository)
         self.energy_estimator = EnergyEstimatorService(self.repository)
         self.environment_analyzer = EnvironmentAnalyzerService(self.sensors)
         self.presence_analyzer = PresenceAnalyzerService(self.sensors)
@@ -112,6 +129,12 @@ class ServiceContainer:
         )
         self.weather_analyzer = WeatherAnalyzerService(
             self.repository, self.weather_provider
+        )
+        self.calendar = CalendarService(
+            self.repository, self.calendar_provider, config
+        )
+        self.provider_status = ProviderStatusService(
+            self.ai_provider, self.calendar_provider, self.weather_provider
         )
         self.context_builder = ContextBuilderService(
             self.repository,

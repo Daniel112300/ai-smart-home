@@ -129,6 +129,30 @@ onBeforeUnmount(() => {
         </div>
 
         <section class="metric-grid">
+            <article class="metric-card">
+                <span class="metric-icon">$</span>
+                <p>Today's Budget</p>
+                <strong>{{ dashboard.energy?.today_budget ?? "—" }}</strong>
+                <span>Remaining {{ dashboard.energy?.today_remaining ?? "—" }}</span>
+            </article>
+            <article class="metric-card">
+                <span class="metric-icon">C</span>
+                <p>Next Calendar Event</p>
+                <strong>{{ dashboard.calendar?.next_event?.title || "尚無行程" }}</strong>
+                <span>{{ dashboard.calendar?.today_status || "unknown" }} · {{ dashboard.calendar?.provider }}</span>
+            </article>
+            <article class="metric-card">
+                <span class="metric-icon">W</span>
+                <p>Current Weather</p>
+                <strong>{{ dashboard.weather?.temperature ?? "—" }}<small> °C</small></strong>
+                <span>{{ dashboard.weather?.condition || "unknown" }} · {{ dashboard.weather?.provider }}</span>
+            </article>
+            <article v-if="dashboard.weather?.heat_warning" class="metric-card temperature">
+                <span class="metric-icon">!</span>
+                <p>Heat Warning</p>
+                <strong>高溫警示</strong>
+                <span>體感 {{ dashboard.weather?.feels_like ?? "—" }} °C</span>
+            </article>
             <article class="metric-card temperature">
                 <span class="metric-icon">°</span>
                 <p>室內溫度</p>

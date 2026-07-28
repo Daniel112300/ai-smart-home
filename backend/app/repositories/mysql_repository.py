@@ -1117,10 +1117,100 @@ class MySqlRepository(BaseRepository):
             cursor = connection.cursor(dictionary=True)
             cursor.execute(
                 "SELECT preferred_temperature, preferred_humidity, "
-                "sleep_temperature, away_temperature, source "
-                "FROM comfort_preferences WHERE profile_key='default' LIMIT 1"
+                "sleep_temperature, away_temperature, auto_control, auto_suggest "
+                "FROM user_preferences WHERE profile_key='default' LIMIT 1"
             )
-            return cursor.fetchone()
+            item = cursor.fetchone()
+        return {**item, "source": "mysql"} if item else None
+
+    def update_comfort_preferences(self, updates):
+        allowed = {
+            "preferred_temperature", "preferred_humidity", "sleep_temperature",
+            "away_temperature", "auto_control", "auto_suggest",
+        }
+        values = {key: value for key, value in updates.items() if key in allowed}
+        if values:
+            assignments = ", ".join(f"{key}=%s" for key in values)
+            with self.connection() as connection:
+                cursor = connection.cursor()
+                cursor.execute(
+                    f"UPDATE user_preferences SET {assignments} WHERE profile_key='default'",
+                    tuple(values.values()),
+                )
+                connection.commit()
+        return self.get_comfort_preferences()
+
+    def get_energy_settings(self):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT monthly_budget,electricity_price_per_kwh,"
+                "air_conditioner_power_w,fan_power_w,light_power_w,billing_start_day "
+                "FROM energy_settings WHERE profile_key='default' LIMIT 1"
+            )
+            item = cursor.fetchone()
+        return {**item, "source": "mysql"} if item else None
+
+    def update_energy_settings(self, updates):
+        allowed = {
+            "monthly_budget", "electricity_price_per_kwh",
+            "air_conditioner_power_w", "fan_power_w", "light_power_w",
+            "billing_start_day",
+        }
+        values = {key: value for key, value in updates.items() if key in allowed}
+        if values:
+            assignments = ", ".join(f"{key}=%s" for key in values)
+            with self.connection() as connection:
+                cursor = connection.cursor()
+                cursor.execute(
+                    f"UPDATE energy_settings SET {assignments} WHERE profile_key='default'",
+                    tuple(values.values()),
+                )
+                connection.commit()
+        return self.get_energy_settings()
+
+    def get_energy_usage_for_period(self, start_at, end_at):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT COALESCE(SUM(usage_kwh),0) AS usage_kwh "
+                "FROM energy_usage WHERE measured_at >= %s AND measured_at < %s",
+                (start_at, end_at),
+            )
+            item = cursor.fetchone()
+        return {**item, "source": "mysql"}
+
+    def get_calendar_token(self, provider):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT provider,access_token,refresh_token,token_expiry,"
+                "scopes_json AS scopes,updated_at "
+                "FROM calendar_tokens WHERE provider=%s", (provider,)
+            )
+            item = cursor.fetchone()
+        if item and isinstance(item.get("scopes"), str):
+            item["scopes"] = json.loads(item["scopes"])
+        return item
+
+    def save_calendar_token(self, token):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO calendar_tokens "
+                "(provider,access_token,refresh_token,token_expiry,scopes_json) "
+                "VALUES (%s,%s,%s,%s,%s) "
+                "ON DUPLICATE KEY UPDATE access_token=VALUES(access_token),"
+                "refresh_token=COALESCE(VALUES(refresh_token),refresh_token),"
+                "token_expiry=VALUES(token_expiry),scopes_json=VALUES(scopes_json)",
+                (
+                    token["provider"], token.get("access_token"),
+                    token.get("refresh_token"), token.get("token_expiry"),
+                    json.dumps(token.get("scopes") or []),
+                ),
+            )
+            connection.commit()
+        return self.get_calendar_token(token["provider"])
 
     def cache_schedule(self, schedule):
         with self.connection() as connection:

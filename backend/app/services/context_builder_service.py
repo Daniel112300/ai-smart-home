@@ -61,6 +61,7 @@ class ContextBuilderService:
             "memory": {
                 "latest_decision": memory,
             },
+            "current_recommendation": memory,
             "built_at": datetime.now(timezone.utc),
         }
         return self.repository.save_decision_context(context)

@@ -75,3 +75,20 @@ class AppConfig:
     )
     AI_MAX_TOOL_CALLS = int(os.getenv("AI_MAX_TOOL_CALLS", "5"))
     AI_ACTION_EXPIRY_SECONDS = int(os.getenv("AI_ACTION_EXPIRY_SECONDS", "600"))
+    CALENDAR_PROVIDER = os.getenv("CALENDAR_PROVIDER", "mock").lower()
+    GOOGLE_CALENDAR_CLIENT_ID = os.getenv("GOOGLE_CALENDAR_CLIENT_ID", "")
+    GOOGLE_CALENDAR_CLIENT_SECRET = os.getenv("GOOGLE_CALENDAR_CLIENT_SECRET", "")
+    GOOGLE_CALENDAR_REDIRECT_URI = os.getenv(
+        "GOOGLE_CALENDAR_REDIRECT_URI",
+        "http://localhost:5000/api/v1/calendar/oauth/callback",
+    )
+    WEATHER_PROVIDER = os.getenv("WEATHER_PROVIDER", "mock").lower()
+    WEATHER_API_URL = os.getenv(
+        "WEATHER_API_URL", "https://api.open-meteo.com/v1/forecast"
+    )
+    WEATHER_LATITUDE = os.getenv("WEATHER_LATITUDE", "")
+    WEATHER_LONGITUDE = os.getenv("WEATHER_LONGITUDE", "")
+    WEATHER_TIMEOUT_SECONDS = float(os.getenv("WEATHER_TIMEOUT_SECONDS", "10"))
+    WEATHER_HEAT_WARNING_CELSIUS = float(
+        os.getenv("WEATHER_HEAT_WARNING_CELSIUS", "36")
+    )

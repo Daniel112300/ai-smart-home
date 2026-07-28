@@ -16,6 +16,9 @@ def dashboard():
     automation_status = services.automation_engine.get_engine_status()
     recent_automation = services.automations.list_executions()[:5]
     decision = services.decision_engine.current_recommendation()
+    budget = services.budget.current()
+    schedule = services.schedule_analyzer.analyze()
+    weather = services.weather_analyzer.analyze()
     return success_response({
         "sensors": {
             key: environment.get(key)
@@ -50,4 +53,25 @@ def dashboard():
             "source": decision["source"],
             "created_at": decision["created_at"],
         },
+        "energy": {
+            "today_budget": budget["today_budget"],
+            "today_remaining": budget["today_remaining"],
+            "monthly_budget": budget["monthly_budget"],
+            "estimated_month_end": budget["estimated_month_end"],
+            "over_budget_risk": budget["over_budget_risk"],
+        },
+        "calendar": {
+            "next_event": schedule.get("next_event"),
+            "today_status": schedule.get("today_status"),
+            "provider": schedule.get("provider"),
+        },
+        "weather": {
+            "temperature": weather.get("temperature"),
+            "feels_like": weather.get("feels_like"),
+            "condition": weather.get("weather"),
+            "rain_probability": weather.get("rain_probability"),
+            "heat_warning": weather.get("heat_warning"),
+            "provider": weather.get("provider"),
+        },
+        "providers": services.provider_status.get(),
     })

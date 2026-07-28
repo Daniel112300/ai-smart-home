@@ -1,6 +1,4 @@
-from app.providers.weather.base import BaseWeatherProvider
+from app.providers.weather.real import RealWeatherProvider
 
 
-class GoogleWeatherProvider(BaseWeatherProvider):
-    def current(self):
-        raise NotImplementedError("Google Weather Provider 尚未啟用。")
+GoogleWeatherProvider = RealWeatherProvider

@@ -139,7 +139,22 @@ class MockRepository(BaseRepository):
             self._history("error", "ESP32-S3 尚未連線（展示模式）", None, "warning"),
         ]
         self.energy_budgets = []
-        self.comfort_preferences = None
+        self.energy_settings = {
+            "monthly_budget": 2000.0,
+            "electricity_price_per_kwh": 3.5,
+            "air_conditioner_power_w": 1100,
+            "fan_power_w": 60,
+            "light_power_w": 12,
+            "billing_start_day": 1,
+            "source": "mock",
+        }
+        self.comfort_preferences = {
+            "preferred_temperature": 26.0, "preferred_humidity": 60.0,
+            "sleep_temperature": 27.0, "away_temperature": 29.0,
+            "auto_control": False, "auto_suggest": True,
+            "source": "mock",
+        }
+        self.calendar_tokens = {}
         self.schedule_cache = []
         self.weather_cache = []
         self.decision_contexts = []
@@ -852,6 +867,27 @@ class MockRepository(BaseRepository):
 
     def get_comfort_preferences(self):
         return deepcopy(self.comfort_preferences)
+
+    def update_comfort_preferences(self, updates):
+        self.comfort_preferences.update(deepcopy(updates))
+        return self.get_comfort_preferences()
+
+    def get_energy_settings(self):
+        return deepcopy(self.energy_settings)
+
+    def update_energy_settings(self, updates):
+        self.energy_settings.update(deepcopy(updates))
+        return self.get_energy_settings()
+
+    def get_energy_usage_for_period(self, start_at, end_at):
+        return {"usage_kwh": 0.0, "source": "mock"}
+
+    def get_calendar_token(self, provider):
+        return deepcopy(self.calendar_tokens.get(provider))
+
+    def save_calendar_token(self, token):
+        self.calendar_tokens[token["provider"]] = deepcopy(token)
+        return self.get_calendar_token(token["provider"])
 
     def cache_schedule(self, schedule):
         self.schedule_cache.append(deepcopy(schedule))

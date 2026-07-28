@@ -8,6 +8,7 @@ from app.routes.registry import registry_blueprint
 from app.routes.sensors import sensors_blueprint
 from app.routes.settings import settings_blueprint
 from app.routes.system import system_blueprint
+from app.routes.integrations import integrations_blueprint
 
 
 def register_blueprints(app):
@@ -22,5 +23,6 @@ def register_blueprints(app):
         ai_blueprint,
         settings_blueprint,
         system_blueprint,
+        integrations_blueprint,
     ):
         app.register_blueprint(blueprint, url_prefix="/api/v1")

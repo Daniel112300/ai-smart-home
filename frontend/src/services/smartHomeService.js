@@ -102,5 +102,13 @@ export const smartHomeService = {
     rejectAiAction: (actionId) => apiClient.post(`/ai/actions/${actionId}/reject`, {}),
     settings: () => apiClient.get("/settings"),
     updateSettings: (settings) => apiClient.patch("/settings", settings),
+    energySettings: () => apiClient.get("/settings/energy"),
+    updateEnergySettings: (settings) => apiClient.put("/settings/energy", settings),
+    comfortSettings: () => apiClient.get("/settings/comfort"),
+    updateComfortSettings: (settings) => apiClient.put("/settings/comfort", settings),
+    calendarToday: () => apiClient.get("/calendar/today"),
+    calendarAuthUrl: () => apiClient.get("/calendar/auth-url"),
+    weatherCurrent: () => apiClient.get("/weather/current"),
+    providerStatus: () => apiClient.get("/provider/status"),
     systemStatus: () => apiClient.get("/system-status"),
 };
