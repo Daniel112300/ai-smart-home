@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 import ConfirmDialog from "../components/ConfirmDialog.vue";
 import PageState from "../components/PageState.vue";
@@ -22,6 +22,55 @@ const sensorRefreshInterval = Number.parseInt(
     10,
 );
 let sensorTimer;
+
+const isMockEnvironment = computed(() => (
+    String(environment.value?.source || "").toLowerCase().includes("mock")
+));
+
+const showCalendar = computed(() => (
+    dashboard.value?.calendar?.provider
+    && dashboard.value.calendar.provider !== "mock"
+));
+
+const aiSuggestion = computed(() => {
+    const temperature = formatTemperature(environment.value?.temperature?.value);
+    const humidity = formatHumidity(environment.value?.humidity?.value);
+    const occupied = environment.value?.presence?.value;
+    const warning = dashboard.value?.weather?.heat_warning;
+    const comfortScore = dashboard.value?.decision?.comfort_score;
+    const comfortable = comfortScore == null || comfortScore >= 70;
+    const recommendation = warning
+        ? "今日有高溫警示，建議留意室溫並適時開啟冷氣。"
+        : comfortable
+            ? "目前環境舒適，暫時不需要調整設備。"
+            : "目前舒適度較低，建議調整冷氣或風扇。";
+    return `目前室內溫度 ${temperature}°C、濕度 ${humidity}%，`
+        + `${occupied ? "偵測到家中有人" : "目前家中無人"}，${recommendation}`;
+});
+
+function sensorStatus(item) {
+    return isMockEnvironment.value ? "mock" : item?.status || "unknown";
+}
+
+function weatherText(condition) {
+    return {
+        partly_cloudy: "局部多雲",
+        sunny: "晴朗",
+        cloudy: "多雲",
+        rainy: "有雨",
+    }[condition] || condition || "資料更新中";
+}
+
+function historyMessage(entry) {
+    if (entry.history_type !== "device_control") return entry.message;
+    const device = dashboard.value?.quick_devices?.find(
+        (item) => item.device_id === entry.device_id,
+    );
+    const name = device?.name || entry.device_id || "設備";
+    const verb = entry.action === "turn_off" ? "關閉"
+        : entry.action === "turn_on" ? "開啟" : "更新";
+    return `${name}${verb}${entry.result === "success" ? "成功" : "失敗"}。`;
+}
 
 function formatTemperature(value) {
     const parsed = Number.parseFloat(value);
@@ -84,7 +133,7 @@ async function controlDevice() {
         } else if (response.data.adapter === "esp32_http") {
             success.value = response.message;
         } else {
-            success.value = `${device.name} Mock 模擬控制成功。`;
+            success.value = `${device.name} 模擬控制成功。`;
         }
         await loadDashboard();
     } catch (requestError) {
@@ -112,11 +161,11 @@ onBeforeUnmount(() => {
             <div>
                 <p class="eyebrow">居家環境摘要</p>
                 <h2>早安，家中狀態一切正常</h2>
-                <p>感測資料與 Device State 由 Flask Backend 統一提供。</p>
+                <p>AI 持續監測家中環境，並提供智慧控制建議。</p>
             </div>
             <div class="hero-mode">
-                <span>{{ environment?.source || "Sensor Data" }}</span>
-                <StatusBadge :value="environment?.environment_status || 'unknown'" />
+                <span v-if="isMockEnvironment" class="status-badge status-neutral">目前為模擬展示模式</span>
+                <StatusBadge v-else :value="environment?.environment_status || 'unknown'" />
                 <button class="button secondary" :disabled="sensorRefreshing" @click="refreshSensors(true)">
                     {{ sensorRefreshing ? "更新中…" : "手動更新" }}
                 </button>
@@ -131,25 +180,25 @@ onBeforeUnmount(() => {
         <section class="metric-grid">
             <article class="metric-card">
                 <span class="metric-icon">$</span>
-                <p>Today's Budget</p>
+                <p>今日可用預算</p>
                 <strong>{{ dashboard.energy?.today_budget ?? "—" }}</strong>
-                <span>Remaining {{ dashboard.energy?.today_remaining ?? "—" }}</span>
+                <span>今日剩餘 {{ dashboard.energy?.today_remaining ?? "—" }} 元</span>
             </article>
-            <article class="metric-card">
+            <article v-if="showCalendar" class="metric-card">
                 <span class="metric-icon">C</span>
-                <p>Next Calendar Event</p>
+                <p>下一個行程</p>
                 <strong>{{ dashboard.calendar?.next_event?.title || "尚無行程" }}</strong>
-                <span>{{ dashboard.calendar?.today_status || "unknown" }} · {{ dashboard.calendar?.provider }}</span>
+                <span>{{ dashboard.calendar?.today_status || "行程資料更新中" }}</span>
             </article>
             <article class="metric-card">
                 <span class="metric-icon">W</span>
-                <p>Current Weather</p>
+                <p>目前天氣</p>
                 <strong>{{ dashboard.weather?.temperature ?? "—" }}<small> °C</small></strong>
-                <span>{{ dashboard.weather?.condition || "unknown" }} · {{ dashboard.weather?.provider }}</span>
+                <span>{{ weatherText(dashboard.weather?.condition) }}</span>
             </article>
             <article v-if="dashboard.weather?.heat_warning" class="metric-card temperature">
                 <span class="metric-icon">!</span>
-                <p>Heat Warning</p>
+                <p>高溫警示</p>
                 <strong>高溫警示</strong>
                 <span>體感 {{ dashboard.weather?.feels_like ?? "—" }} °C</span>
             </article>
@@ -158,7 +207,7 @@ onBeforeUnmount(() => {
                 <p>室內溫度</p>
                 <strong>{{ formatTemperature(environment?.temperature?.value) }}<small> °C</small></strong>
                 <span>
-                    <StatusBadge :value="environment?.temperature?.status || 'unknown'" />
+                    <StatusBadge :value="sensorStatus(environment?.temperature)" />
                     {{ formatTaipeiTime(environment?.temperature?.measured_at) }}
                 </span>
             </article>
@@ -167,7 +216,7 @@ onBeforeUnmount(() => {
                 <p>室內濕度</p>
                 <strong>{{ formatHumidity(environment?.humidity?.value) }}<small> %</small></strong>
                 <span>
-                    <StatusBadge :value="environment?.humidity?.status || 'unknown'" />
+                    <StatusBadge :value="sensorStatus(environment?.humidity)" />
                     {{ formatTaipeiTime(environment?.humidity?.measured_at) }}
                 </span>
             </article>
@@ -176,48 +225,42 @@ onBeforeUnmount(() => {
                 <p>人體存在</p>
                 <strong>{{ environment?.presence ? environment.presence.value ? "有人" : "無人" : "—" }}</strong>
                 <span>
-                    <StatusBadge :value="environment?.presence?.status || 'unknown'" />
+                    <StatusBadge :value="sensorStatus(environment?.presence)" />
                     {{ formatTaipeiTime(environment?.presence?.measured_at) }}
                 </span>
             </article>
             <article class="metric-card">
                 <span class="metric-icon">⌁</span>
-                <p>已連線 Device</p>
-                <strong>{{ dashboard.connected_device_count }}<small>/ {{ dashboard.device_count }}</small></strong>
-                <span>Fixed Control Channel</span>
+                <p>已連接設備</p>
+                <strong>{{ dashboard.connected_device_count }}<small> 台</small></strong>
+                <span>目前可控制設備</span>
             </article>
             <article class="metric-card">
                 <span class="metric-icon">↻</span>
-                <p>Active Automation</p>
+                <p>自動化規則</p>
                 <strong>{{ dashboard.automation?.active_count || 0 }}</strong>
-                <span>
-                    <StatusBadge :value="dashboard.automation?.engine_status || 'unknown'" />
-                    {{ formatTaipeiTime(dashboard.automation?.last_evaluation_at) }}
-                </span>
+                <span>{{ dashboard.automation?.active_count
+                    ? `目前運行 ${dashboard.automation.active_count} 條`
+                    : "尚未啟用規則" }}</span>
             </article>
         </section>
 
         <section class="panel decision-summary">
             <div class="section-heading">
                 <div>
-                    <p class="eyebrow">Decision Summary · Mock</p>
-                    <h2>{{ dashboard.decision?.recommendation }}</h2>
+                    <p class="eyebrow">AI 智慧建議</p>
+                    <h2>居家環境建議</h2>
                 </div>
-                <strong>{{ Math.round((dashboard.decision?.confidence || 0) * 100) }}%</strong>
+                <strong>建議信心度：{{ Math.round((dashboard.decision?.confidence || 0) * 100) }}%</strong>
             </div>
-            <p>{{ dashboard.decision?.explanation }}</p>
-            <div class="decision-facts">
-                <span>Comfort Score：{{ dashboard.decision?.comfort_score ?? "—" }}</span>
-                <span>Energy：{{ dashboard.decision?.energy_status || "unknown" }}</span>
-                <span>{{ formatTaipeiTime(dashboard.decision?.created_at) }}</span>
-            </div>
+            <p>{{ aiSuggestion }}</p>
         </section>
 
         <div class="two-column">
             <section class="panel">
                 <div class="section-heading">
                     <div>
-                        <p class="eyebrow">Quick Control</p>
+                        <p class="eyebrow">設備控制</p>
                         <h2>快速控制</h2>
                     </div>
                     <RouterLink to="/devices" class="text-link">查看全部</RouterLink>
@@ -233,7 +276,7 @@ onBeforeUnmount(() => {
                         <span class="device-symbol">{{ device.device_type === "ir_device" ? "❄" : "●" }}</span>
                         <span>
                             <strong>{{ controllingDeviceId === device.device_id ? "控制中…" : device.name }}</strong>
-                            <small>{{ device.location }} · {{ device.adapter_type === "esp32_http" ? "ESP32 HTTP" : "Mock" }}</small>
+                            <small>{{ device.location }}</small>
                         </span>
                         <StatusBadge :value="device.status" />
                     </button>
@@ -243,8 +286,8 @@ onBeforeUnmount(() => {
             <section class="panel">
                 <div class="section-heading">
                     <div>
-                        <p class="eyebrow">Recent Activity</p>
-                        <h2>最近控制紀錄</h2>
+                        <p class="eyebrow">控制紀錄</p>
+                        <h2>最近活動</h2>
                     </div>
                     <RouterLink to="/history" class="text-link">完整紀錄</RouterLink>
                 </div>
@@ -255,7 +298,7 @@ onBeforeUnmount(() => {
                     <article v-for="entry in dashboard.recent_history" :key="`${entry.created_at}-${entry.message}`">
                         <span class="activity-dot"></span>
                         <div>
-                            <strong>{{ entry.message }}</strong>
+                            <strong>{{ historyMessage(entry) }}</strong>
                             <small>{{ formatTaipeiTime(entry.created_at) }}</small>
                         </div>
                         <StatusBadge :value="entry.status" />
@@ -265,7 +308,7 @@ onBeforeUnmount(() => {
         </div>
         <ConfirmDialog
             :open="Boolean(pendingDevice)"
-            title="確認 Device Action"
+            title="確認設備操作"
             :message="pendingDevice ? `確定要${pendingDevice.status === 'on' ? '關閉' : '開啟'}${pendingDevice.name}嗎？` : ''"
             @cancel="pendingDevice = null"
             @confirm="controlDevice"

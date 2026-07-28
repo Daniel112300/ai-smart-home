@@ -40,7 +40,7 @@ async function loadDevices() {
 }
 
 async function handleProvisioned() {
-    success.value = "Device 新增成功，已加入 Fixed Control Channel。";
+    success.value = "設備新增成功，現在可以進行控制。";
     await loadDevices();
 }
 
@@ -86,7 +86,7 @@ async function executeAction() {
         } else if (response.data.adapter === "esp32_http") {
             success.value = response.message;
         } else {
-            success.value = `${device.name} Mock 模擬控制成功。`;
+            success.value = `${device.name} 模擬控制成功。`;
         }
         await loadDevices();
     } catch (requestError) {
@@ -115,7 +115,7 @@ onMounted(loadDevices);
         <div class="device-page-tools">
             <label class="search-field">
                 <span>搜尋</span>
-                <input v-model="query" type="search" placeholder="名稱、Device ID 或位置">
+                <input v-model="query" type="search" placeholder="設備名稱或位置">
             </label>
             <button class="button primary" @click="wizardOpen = true">新增設備</button>
         </div>
@@ -129,17 +129,12 @@ onMounted(loadDevices);
                     <StatusBadge :value="device.connection_status || 'unknown'" />
                 </div>
                 <h3>{{ device.name }}</h3>
-                <code>{{ device.device_id }}</code>
                 <dl>
-                    <div><dt>Type</dt><dd>{{ device.device_type }}</dd></div>
-                    <div><dt>Location</dt><dd>{{ device.location }}</dd></div>
-                    <div><dt>Port</dt><dd>{{ device.port_key || "未配置" }}</dd></div>
-                    <div><dt>Adapter</dt><dd>{{ device.adapter_type === "esp32_http" ? "ESP32 HTTP" : "Mock" }}</dd></div>
-                    <div><dt>Provisioning Source</dt><dd>{{ device.provisioning_source }}</dd></div>
-                    <div><dt>Provisioning Status</dt><dd><StatusBadge :value="device.provisioning_status" /></dd></div>
-                    <div><dt>Connection</dt><dd><StatusBadge :value="device.connection_status || 'unknown'" /></dd></div>
-                    <div><dt>Enabled</dt><dd>{{ device.enabled ? "Yes" : "No" }}</dd></div>
-                    <div><dt>Current State</dt><dd><StatusBadge :value="device.current_state || device.status" /></dd></div>
+                    <div><dt>類型</dt><dd>{{ device.device_type === "ir_device" ? "紅外線設備" : "智慧設備" }}</dd></div>
+                    <div><dt>位置</dt><dd>{{ device.location }}</dd></div>
+                    <div><dt>連線狀態</dt><dd><StatusBadge :value="device.connection_status || 'unknown'" /></dd></div>
+                    <div><dt>是否啟用</dt><dd>{{ device.enabled ? "是" : "否" }}</dd></div>
+                    <div><dt>目前狀態</dt><dd><StatusBadge :value="device.current_state || device.status" /></dd></div>
                 </dl>
                 <div class="capability-list">
                     <span v-for="capability in device.capabilities" :key="capability">{{ capability }}</span>
@@ -150,7 +145,7 @@ onMounted(loadDevices);
                         :disabled="device.provisioning_status !== 'active' || Boolean(busyDeviceId)"
                         @click="toggleEnabled(device)"
                     >
-                        {{ busyDeviceId === device.device_id ? "處理中…" : device.enabled ? "Disable" : "Enable" }}
+                        {{ busyDeviceId === device.device_id ? "處理中…" : device.enabled ? "停用" : "啟用" }}
                     </button>
                     <button
                         class="button primary"
@@ -165,14 +160,14 @@ onMounted(loadDevices);
     </PageState>
     <ConfirmDialog
         :open="Boolean(pendingAction)"
-        title="確認控制 Device"
+        title="確認控制設備"
         :message="pendingAction ? `此操作將${pendingAction.status === 'on' ? '關閉' : '開啟'}${pendingAction.name}。` : ''"
         @cancel="pendingAction = null"
         @confirm="executeAction"
     />
     <ConfirmDialog
         :open="Boolean(pendingDisable)"
-        title="確認停用 Device"
+        title="確認停用設備"
         :message="pendingDisable ? `停用後將無法控制${pendingDisable.name}，確定要繼續嗎？` : ''"
         @cancel="pendingDisable = null"
         @confirm="confirmDisable"

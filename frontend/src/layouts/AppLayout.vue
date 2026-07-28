@@ -2,22 +2,19 @@
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 
-import StatusBadge from "../components/StatusBadge.vue";
-
-
 const route = useRoute();
 const navigationOpen = ref(false);
 const systemMode = ref("auto");
 
 const pageTitle = computed(() => route.meta.title || "AI Smart Home");
 const navigation = [
-    { to: "/", label: "Dashboard", icon: "⌂" },
-    { to: "/devices", label: "Device", icon: "◫" },
-    { to: "/automation", label: "Automation", icon: "↻" },
-    { to: "/history", label: "History", icon: "◷" },
-    { to: "/ai-chat", label: "AI Chat", icon: "✦" },
-    { to: "/system-status", label: "System Status", icon: "●" },
-    { to: "/settings", label: "Settings", icon: "⚙" },
+    { to: "/", label: "首頁", icon: "⌂" },
+    { to: "/devices", label: "設備", icon: "◫" },
+    { to: "/automation", label: "自動化", icon: "↻" },
+    { to: "/history", label: "活動紀錄", icon: "◷" },
+    { to: "/ai-chat", label: "AI 助理", icon: "✦" },
+    { to: "/system-status", label: "系統狀態", icon: "●" },
+    { to: "/settings", label: "設定", icon: "⚙" },
 ];
 </script>
 
@@ -28,7 +25,7 @@ const navigation = [
                 <div class="brand-mark">AI</div>
                 <div>
                     <strong>Smart Home</strong>
-                    <small>Energy Control</small>
+                    <small>智慧節能控制</small>
                 </div>
             </div>
             <nav aria-label="主要導覽">
@@ -43,8 +40,7 @@ const navigation = [
                 </RouterLink>
             </nav>
             <div class="sidebar-footer">
-                <span>展示模式</span>
-                <StatusBadge value="mock" />
+                <span>目前為模擬展示模式</span>
             </div>
         </aside>
         <div v-if="navigationOpen" class="nav-backdrop" @click="navigationOpen = false"></div>

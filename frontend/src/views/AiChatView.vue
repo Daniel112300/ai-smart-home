@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 
 import { smartHomeService } from "../services/smartHomeService";
 
@@ -26,6 +26,87 @@ const autonomousSettings = ref({
 const autonomousEvents = ref([]);
 let mediaRecorder;
 let audioChunks = [];
+
+const uniqueEvents = computed(() => {
+    const seen = new Set();
+    return autonomousEvents.value.filter((event) => {
+        if (seen.has(event.event_type)) return false;
+        seen.add(event.event_type);
+        return true;
+    });
+});
+
+const visibleMessages = computed(() => messages.value.filter(
+    (item) => ["user", "assistant"].includes(item.role),
+));
+
+const deviceNames = {
+    air_conditioner: "客廳冷氣",
+    fan: "風扇",
+    living_room_light: "客廳燈",
+    bedroom_light: "臥室燈",
+};
+
+function actionDeviceName(action) {
+    const deviceId = action.arguments?.device_id;
+    return deviceNames[deviceId] || deviceId || "設備";
+}
+
+function actionVerb(action) {
+    return action.arguments?.action === "turn_off" ? "關閉" : "開啟";
+}
+
+function actionStatus(action) {
+    return {
+        pending: "等待確認",
+        succeeded: "執行成功",
+        rejected: "已取消",
+        failed: "執行失敗",
+        expired: "已逾時",
+    }[action.status] || action.status;
+}
+
+function microphoneText(status) {
+    return {
+        idle: "準備就緒",
+        recording: "錄音中",
+        processing: "辨識中",
+        error: "語音輸入失敗",
+        unavailable: "無法使用麥克風",
+    }[status] || status;
+}
+
+function eventName(type) {
+    return {
+        temperature_threshold_crossed: "室內溫度偏高",
+        humidity_threshold_crossed: "室內濕度偏高",
+        home_became_empty: "偵測到家中無人",
+        weather_heat_warning: "今日高溫警示",
+        budget_risk_changed: "用電預算提醒",
+        sensor_became_stale: "環境資料需要更新",
+    }[type] || "智慧家庭提醒";
+}
+
+function eventDescription(type) {
+    return {
+        temperature_threshold_crossed: "室內溫度較高，建議適時開啟冷氣。",
+        humidity_threshold_crossed: "室內濕度較高，建議加強通風。",
+        home_became_empty: "家中目前無人，可關閉不需要的設備。",
+        weather_heat_warning: "今日氣溫偏高，請留意室內溫度。",
+        budget_risk_changed: "本月用電接近預算，建議節約用電。",
+        sensor_became_stale: "環境資料較久未更新，請稍後再查看。",
+    }[type] || "AI 已根據家庭狀態提供一項建議。";
+}
+
+function displayMessage(content) {
+    return String(content || "")
+        .replace(
+            "設備操作已完成，Device 狀態與 History 已同步更新。",
+            "設備操作已完成，設備狀態與活動紀錄已同步更新。",
+        )
+        .replace("待執行 Action", "待確認操作")
+        .replace("Device 狀態與 History", "設備狀態與活動紀錄");
+}
 
 async function submitVoice(audio) {
     microphoneStatus.value = "processing";
@@ -210,42 +291,34 @@ onMounted(async () => {
 <template>
     <section class="page-intro">
         <div>
-            <p class="eyebrow">AI Workspace</p>
-            <h2>AI Smart Home 對話</h2>
-            <p>依目前 Decision Context 提供建議；任何設備控制與 Automation 建立都需要確認。</p>
+            <p class="eyebrow">AI 居家助理</p>
+            <h2>智慧家庭對話</h2>
+            <p>詢問家中狀況或提出控制需求；執行設備操作前會先請你確認。</p>
         </div>
-        <span class="status-badge">{{ provider }}</span>
     </section>
 
     <section class="chat-shell">
         <aside class="chat-info">
-            <button class="button primary" @click="newSession">新增對話</button>
-            <button
-                v-for="session in sessions"
-                :key="session.session_id"
-                class="button secondary"
-                @click="selectSession(session.session_id)"
-            >
-                {{ session.title }}
-            </button>
+            <button class="button primary" @click="newSession">＋ 新對話</button>
             <div v-if="contextSummary" class="safety-note">
-                <strong>Decision Context 摘要</strong>
-                <span>建立時間：{{ contextSummary.built_at || "資料不足" }}</span>
-                <span>Presence：{{ contextSummary.presence?.state || "unknown" }}</span>
-                <span>Comfort：{{ contextSummary.comfort?.comfort_score ?? "unknown" }}</span>
+                <strong>目前家庭狀態</strong>
+                <span>{{ contextSummary.presence?.state === "home" ? "有人在家" : "目前無人在家" }}</span>
+                <span>室內溫度：{{ contextSummary.environment?.indoor_temperature ?? "—" }}°C</span>
+                <span>室內濕度：{{ contextSummary.environment?.indoor_humidity ?? "—" }}%</span>
+                <span>舒適度：{{ contextSummary.comfort?.comfort_score ?? "—" }} / 100</span>
             </div>
         </aside>
 
         <section class="chat-panel">
             <div ref="chatList" class="message-list" aria-live="polite">
                 <article
-                    v-for="item in messages"
+                    v-for="item in visibleMessages"
                     :key="item.id || `${item.role}-${item.content}`"
                     class="message"
                     :class="item.role"
                 >
-                    <span class="message-role">{{ item.role === "user" ? "You" : "AI" }}</span>
-                    <p>{{ item.content }}</p>
+                    <span class="message-role">{{ item.role === "user" ? "你" : "AI 助理" }}</span>
+                    <p>{{ displayMessage(item.content) }}</p>
                 </article>
                 <article v-if="sending" class="message assistant">
                     <span class="message-role">AI</span>
@@ -258,21 +331,24 @@ onMounted(async () => {
                 :key="action.action_id"
                 class="panel pending-action-card"
             >
-                <p class="eyebrow">需要確認</p>
-                <strong>{{ action.tool_name }}</strong>
-                <pre>{{ JSON.stringify(action.arguments, null, 2) }}</pre>
-                <p>狀態：{{ action.status }}</p>
+                <p class="eyebrow">{{ action.status === "pending" ? "需要你的確認" : "AI 執行結果" }}</p>
+                <strong>
+                    {{ action.status === "succeeded" ? "✓ 已成功" : "AI 建議" }}{{ actionVerb(action) }}{{ actionDeviceName(action) }}
+                </strong>
+                <p>設備：{{ actionDeviceName(action) }}</p>
+                <p>狀態：{{ actionStatus(action) }}</p>
+                <p v-if="action.status === 'pending'">系統正在等待你的確認。</p>
                 <div v-if="action.status === 'pending'">
                     <button
                         class="button primary"
                         :disabled="actionLoading === action.action_id"
                         @click="decide(action, 'confirm')"
-                    >確認</button>
+                    >確認執行</button>
                     <button
                         class="button secondary"
                         :disabled="actionLoading === action.action_id"
                         @click="decide(action, 'reject')"
-                    >拒絕</button>
+                    >取消</button>
                 </div>
             </article>
 
@@ -292,58 +368,46 @@ onMounted(async () => {
 
     <section class="settings-grid">
         <article class="panel">
-            <p class="eyebrow">Voice Assistant</p>
-            <h2>Push-to-Talk</h2>
-            <p>Microphone：{{ microphoneStatus }}</p>
-            <p>Speech Provider：{{ providers.speech?.status || "unknown" }}</p>
-            <p>Wake Word：{{ providers.wake_word?.mode || "push_to_talk" }}</p>
-            <p>Last Transcript：{{ lastTranscript || "尚無語音輸入" }}</p>
+            <p class="eyebrow">語音助理</p>
+            <h2>按鍵說話</h2>
+            <p>麥克風：{{ microphoneText(microphoneStatus) }}</p>
+            <p>最近辨識：{{ lastTranscript || "尚無語音輸入" }}</p>
             <button class="button primary" @click="toggleRecording">
                 {{ recording ? "停止錄音" : "開始錄音" }}
             </button>
         </article>
 
         <article class="panel">
-            <p class="eyebrow">Autonomous AI</p>
-            <h2>Safety Policy</h2>
-            <label><input v-model="autonomousSettings.enabled" type="checkbox"> Enabled</label>
-            <label>Mode
+            <p class="eyebrow">AI 自動建議</p>
+            <h2>安全設定</h2>
+            <label><input v-model="autonomousSettings.enabled" type="checkbox"> 啟用</label>
+            <label>運行模式
                 <select v-model="autonomousSettings.mode">
-                    <option value="suggest_only">suggest_only</option>
-                    <option value="safe_auto">safe_auto</option>
-                    <option value="full_auto">full_auto</option>
+                    <option value="suggest_only">只提供建議</option>
+                    <option value="safe_auto">安全自動控制</option>
+                    <option value="full_auto">完整自動控制</option>
                 </select>
             </label>
-            <label>Minimum Confidence
+            <label>最低建議信心度
                 <input v-model.number="autonomousSettings.minimum_confidence" type="number" min="0" max="1" step="0.05">
             </label>
-            <label>Cooldown Minutes
+            <label>操作間隔（分鐘）
                 <input v-model.number="autonomousSettings.cooldown_minutes" type="number" min="0">
             </label>
-            <label>Daily Maximum Actions
+            <label>每日操作上限
                 <input v-model.number="autonomousSettings.daily_maximum_actions" type="number" min="0">
             </label>
-            <p>Last Event：{{ autonomous?.last_event?.event_type || "none" }}</p>
-            <p>Daily Action Count：{{ autonomous?.daily_action_count || 0 }}</p>
-            <p>Blocked Reason：{{ autonomous?.blocked_reason || "none" }}</p>
+            <p>今日已執行：{{ autonomous?.daily_action_count || 0 }} 次</p>
             <button class="button primary" @click="saveAutonomousSettings">儲存設定</button>
             <button class="button secondary" @click="evaluateAutonomous">立即評估</button>
         </article>
 
         <article class="panel">
-            <p class="eyebrow">Provider Status</p>
-            <h2>Runtime</h2>
-            <p v-for="(item, key) in providers" :key="key">
-                {{ key }}：{{ item.status }}
-            </p>
-        </article>
-
-        <article class="panel">
-            <p class="eyebrow">Decision Timeline</p>
-            <div v-for="event in autonomousEvents.slice(0, 10)" :key="event.event_key">
-                <strong>{{ event.event_type }}</strong>
-                <p>{{ event.reasoning_summary }}</p>
-                <small>{{ event.status }} · {{ event.blocked_reason || "allowed" }}</small>
+            <p class="eyebrow">AI 建議紀錄</p>
+            <div v-for="event in uniqueEvents.slice(0, 10)" :key="event.event_type">
+                <strong>{{ eventName(event.event_type) }}</strong>
+                <p>{{ eventDescription(event.event_type) }}</p>
+                <small>{{ event.status === "executed" ? "已執行" : "已提供建議" }}</small>
             </div>
         </article>
     </section>

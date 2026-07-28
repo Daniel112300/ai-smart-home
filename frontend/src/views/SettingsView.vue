@@ -158,7 +158,7 @@ onMounted(load);
 
             <section class="panel">
                 <p class="eyebrow">Weather</p>
-                <h2>Current Weather</h2>
+                <h2>目前天氣</h2>
                 <StatusBadge :value="providers.weather?.status || 'unknown'" />
                 <p>Provider：{{ providers.weather?.provider }}</p>
                 <p>{{ weather?.temperature ?? "—" }} °C／體感 {{ weather?.feels_like ?? "—" }} °C</p>
