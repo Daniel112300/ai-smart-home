@@ -1,0 +1,15 @@
+[Unit]
+Description=AI Smart Home Flask Backend
+After=network-online.target mysql.service
+
+[Service]
+Type=simple
+User=ai-smart-home
+WorkingDirectory=/opt/ai-smart-home/backend
+EnvironmentFile=/etc/ai-smart-home/backend.env
+ExecStart=/opt/ai-smart-home/backend/.venv/bin/gunicorn --workers 2 --bind 127.0.0.1:5000 run:app
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

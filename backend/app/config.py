@@ -92,3 +92,28 @@ class AppConfig:
     WEATHER_HEAT_WARNING_CELSIUS = float(
         os.getenv("WEATHER_HEAT_WARNING_CELSIUS", "36")
     )
+    DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() == "true"
+    HARDWARE_PROVIDER = os.getenv("HARDWARE_PROVIDER", "mock").lower()
+    ESP32_BASE_URL = os.getenv("ESP32_BASE_URL", "").rstrip("/")
+    ESP32_API_TOKEN = os.getenv("ESP32_API_TOKEN", "")
+    ESP32_TIMEOUT_SECONDS = float(os.getenv("ESP32_TIMEOUT_SECONDS", "5"))
+    ESP32_SENSOR_POLL_SECONDS = int(os.getenv("ESP32_SENSOR_POLL_SECONDS", "10"))
+    SPEECH_PROVIDER = os.getenv("SPEECH_PROVIDER", "mock").lower()
+    SPEECH_TRANSCRIPTION_MODEL = os.getenv("SPEECH_TRANSCRIPTION_MODEL", "")
+    SPEECH_TTS_MODEL = os.getenv("SPEECH_TTS_MODEL", "")
+    SPEECH_TTS_VOICE = os.getenv("SPEECH_TTS_VOICE", "")
+    MAX_AUDIO_SECONDS = int(os.getenv("MAX_AUDIO_SECONDS", "60"))
+    MAX_AUDIO_FILE_MB = int(os.getenv("MAX_AUDIO_FILE_MB", "10"))
+    STORE_VOICE_AUDIO = os.getenv("STORE_VOICE_AUDIO", "false").lower() == "true"
+    STORE_VOICE_TRANSCRIPT = (
+        os.getenv("STORE_VOICE_TRANSCRIPT", "false").lower() == "true"
+    )
+    ESP32_VOICE_TOKEN = os.getenv("ESP32_VOICE_TOKEN", "")
+    VOICE_WAKE_WORD = os.getenv("VOICE_WAKE_WORD", "小智")
+    VOICE_MODE = os.getenv("VOICE_MODE", "push_to_talk")
+    START_BACKGROUND_SCHEDULERS = (
+        os.getenv("START_BACKGROUND_SCHEDULERS", "true").lower() == "true"
+    )
+    AUTONOMOUS_CHECK_INTERVAL_SECONDS = int(
+        os.getenv("AUTONOMOUS_CHECK_INTERVAL_SECONDS", "60")
+    )

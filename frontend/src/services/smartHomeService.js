@@ -110,5 +110,18 @@ export const smartHomeService = {
     calendarAuthUrl: () => apiClient.get("/calendar/auth-url"),
     weatherCurrent: () => apiClient.get("/weather/current"),
     providerStatus: () => apiClient.get("/provider/status"),
+    hardwareStatus: () => apiClient.get("/hardware/status"),
+    syncHardware: () => apiClient.post("/hardware/sync", {}),
+    transcribeVoice: (formData) => apiClient.post("/voice/transcribe", formData),
+    voiceAgent: (formData) => apiClient.post("/voice/agent", formData),
+    synthesizeVoice: (text) => apiClient.post("/voice/synthesize", { text }),
+    autonomousStatus: () => apiClient.get("/autonomous/status"),
+    autonomousSettings: () => apiClient.get("/autonomous/settings"),
+    updateAutonomousSettings: (settings) => apiClient.put(
+        "/autonomous/settings", settings,
+    ),
+    evaluateAutonomous: () => apiClient.post("/autonomous/evaluate", {}),
+    autonomousEvents: () => apiClient.get("/autonomous/events"),
+    systemHealth: () => apiClient.get("/system/health"),
     systemStatus: () => apiClient.get("/system-status"),
 };

@@ -39,6 +39,16 @@ from app.services.schedule_analyzer_service import ScheduleAnalyzerService
 from app.services.weather_analyzer_service import WeatherAnalyzerService
 from app.services.settings_service import SettingsService
 from app.services.provider_status_service import ProviderStatusService
+from app.providers.hardware.mock import MockHardwareProvider
+from app.providers.hardware.esp32_http import Esp32HttpHardwareProvider
+from app.providers.speech.openai import OpenAiSpeechProvider
+from app.services.hardware_sensor_sync_service import HardwareSensorSyncService
+from app.services.voice_service import VoiceService
+from app.services.autonomous_event_detector import AutonomousEventDetector
+from app.services.autonomous_policy_service import AutonomousPolicyService
+from app.services.autonomous_agent_service import AutonomousAgentService
+from app.services.autonomous_scheduler import AutonomousScheduler
+from app.services.demo_scenario_service import DemoScenarioService
 
 
 class ServiceContainer:
@@ -48,6 +58,14 @@ class ServiceContainer:
         self.adapter_resolver = DeviceAdapterResolver(
             config,
             esp32_opener=config.get("ESP32_HTTP_OPENER"),
+        )
+        demo_mode = config["DEMO_MODE"]
+        self.hardware_provider = (
+            MockHardwareProvider(config.get("HARDWARE_MOCK_SCENARIO", "normal"))
+            if demo_mode or config["HARDWARE_PROVIDER"] == "mock"
+            else Esp32HttpHardwareProvider(
+                config, opener=config.get("HARDWARE_HTTP_OPENER")
+            )
         )
         self.device_registry = DeviceRegistryService(self.repository)
         self.port_validation = PortValidationService(self.repository)
@@ -63,6 +81,7 @@ class ServiceContainer:
             self.repository,
             self.adapter_resolver,
             self.device_registry,
+            self.hardware_provider,
         )
         if config["SENSOR_HARDWARE_MODE"] == "mock":
             self.sensor_hardware = MockEsp32HardwareClient(
@@ -101,7 +120,7 @@ class ServiceContainer:
         self.mock_ai_provider = MockAiProvider()
         self.ai_provider = (
             OpenAiProvider(config, client=config.get("OPENAI_CLIENT"))
-            if config["AI_PROVIDER"] == "openai"
+            if not demo_mode and config["AI_PROVIDER"] == "openai"
             else self.mock_ai_provider
         )
         self.calendar_provider = (
@@ -109,15 +128,19 @@ class ServiceContainer:
                 self.repository, config, config["APP_TIMEZONE"],
                 service_builder=config.get("GOOGLE_CALENDAR_SERVICE_BUILDER"),
             )
-            if config["CALENDAR_PROVIDER"] == "google"
+            if not demo_mode and config["CALENDAR_PROVIDER"] == "google"
             else MockCalendarProvider()
         )
         self.weather_provider = (
             RealWeatherProvider(config, opener=config.get("WEATHER_HTTP_OPENER"))
-            if config["WEATHER_PROVIDER"] == "real"
+            if not demo_mode and config["WEATHER_PROVIDER"] == "real"
             else MockWeatherProvider()
         )
-        self.speech_provider = MockSpeechProvider()
+        self.speech_provider = (
+            OpenAiSpeechProvider(config, client=config.get("OPENAI_SPEECH_CLIENT"))
+            if not demo_mode and config["SPEECH_PROVIDER"] == "openai"
+            else MockSpeechProvider()
+        )
         self.budget = BudgetService(self.repository)
         self.settings_service = SettingsService(self.repository)
         self.energy_estimator = EnergyEstimatorService(self.repository)
@@ -134,7 +157,8 @@ class ServiceContainer:
             self.repository, self.calendar_provider, config
         )
         self.provider_status = ProviderStatusService(
-            self.ai_provider, self.calendar_provider, self.weather_provider
+            self.ai_provider, self.calendar_provider, self.weather_provider,
+            self.hardware_provider, self.speech_provider,
         )
         self.context_builder = ContextBuilderService(
             self.repository,
@@ -168,10 +192,32 @@ class ServiceContainer:
             self.tool_registry, self.tool_validator, self.confirmations,
             config["AI_MAX_TOOL_CALLS"],
         )
+        self.hardware_sensor_sync = HardwareSensorSyncService(
+            self.hardware_provider, self.sensors, self.repository
+        )
+        self.demo = DemoScenarioService(
+            demo_mode, self.hardware_provider, self.hardware_sensor_sync
+        )
+        self.voice = VoiceService(
+            self.speech_provider, self.ai_chat, self.repository, config
+        )
+        self.autonomous_detector = AutonomousEventDetector()
+        self.autonomous_policy = AutonomousPolicyService(self.repository)
+        self.autonomous = AutonomousAgentService(
+            self.repository, self.context_builder, self.autonomous_detector,
+            self.autonomous_policy, self.devices, config,
+        )
+        self.autonomous_scheduler = AutonomousScheduler(
+            self.autonomous, config["APP_TIMEZONE"]
+        )
         self.health = SystemHealthService(
             self.repository,
             self.devices,
             self.sensors,
             self.automation_engine,
             use_mock,
+            provider_status=self.provider_status,
+            autonomous=self.autonomous,
+            autonomous_scheduler=self.autonomous_scheduler,
+            demo_mode=demo_mode,
         )

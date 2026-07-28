@@ -19,6 +19,8 @@ def create_app(test_config=None):
     app.extensions["services"] = ServiceContainer(app.config)
     register_blueprints(app)
     should_start_scheduler = (
+        app.config["START_BACKGROUND_SCHEDULERS"]
+        and
         not app.config.get("TESTING", False)
         and (
             not app.config["DEBUG"]
@@ -27,6 +29,7 @@ def create_app(test_config=None):
     )
     if should_start_scheduler:
         app.extensions["services"].automation_scheduler.start()
+        app.extensions["services"].autonomous_scheduler.start()
 
     @app.errorhandler(404)
     def not_found(_error):

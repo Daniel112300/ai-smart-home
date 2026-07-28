@@ -7,6 +7,7 @@ system_blueprint = Blueprint("system", __name__)
 
 
 @system_blueprint.get("/health")
+@system_blueprint.get("/system/health")
 @system_blueprint.get("/system-status")
 def system_status():
     return success_response(current_app.extensions["services"].health.status())

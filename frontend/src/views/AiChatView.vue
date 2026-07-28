@@ -14,6 +14,18 @@ const sending = ref(false);
 const actionLoading = ref("");
 const error = ref("");
 const chatList = ref(null);
+const recording = ref(false);
+const microphoneStatus = ref("idle");
+const lastTranscript = ref("");
+const providers = ref({});
+const autonomous = ref(null);
+const autonomousSettings = ref({
+    enabled: false, mode: "suggest_only", minimum_confidence: 0.85,
+    cooldown_minutes: 30, daily_maximum_actions: 10,
+});
+const autonomousEvents = ref([]);
+let mediaRecorder;
+let audioChunks = [];
 
 async function refreshSessions() {
     const response = await smartHomeService.aiSessions();
@@ -91,11 +103,80 @@ async function scrollBottom() {
     chatList.value?.scrollTo({ top: chatList.value.scrollHeight });
 }
 
+async function toggleRecording() {
+    if (recording.value) {
+        mediaRecorder?.stop();
+        return;
+    }
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (event) => audioChunks.push(event.data);
+        mediaRecorder.onstop = async () => {
+            recording.value = false;
+            microphoneStatus.value = "processing";
+            stream.getTracks().forEach((track) => track.stop());
+            const audio = new Blob(audioChunks, { type: "audio/webm" });
+            const form = new FormData();
+            form.append("audio", audio, "voice.webm");
+            if (sessionId.value) form.append("session_id", sessionId.value);
+            try {
+                const response = await smartHomeService.voiceAgent(form);
+                lastTranscript.value = response.data.transcript;
+                messages.value.push(
+                    { role: "user", content: response.data.transcript },
+                    { role: "assistant", content: response.data.assistant_message },
+                );
+                pendingActions.value.push(...response.data.pending_actions);
+                sessionId.value = response.data.session_id;
+                microphoneStatus.value = "idle";
+            } catch (requestError) {
+                error.value = requestError.message;
+                microphoneStatus.value = "error";
+            }
+        };
+        mediaRecorder.start();
+        recording.value = true;
+        microphoneStatus.value = "recording";
+    } catch (requestError) {
+        error.value = requestError.message;
+        microphoneStatus.value = "unavailable";
+    }
+}
+
+async function loadOperations() {
+    const [providerResponse, statusResponse, settingsResponse, eventsResponse] =
+        await Promise.all([
+            smartHomeService.providerStatus(),
+            smartHomeService.autonomousStatus(),
+            smartHomeService.autonomousSettings(),
+            smartHomeService.autonomousEvents(),
+        ]);
+    providers.value = providerResponse.data;
+    autonomous.value = statusResponse.data;
+    Object.assign(autonomousSettings.value, settingsResponse.data);
+    autonomousEvents.value = eventsResponse.data;
+}
+
+async function saveAutonomousSettings() {
+    const response = await smartHomeService.updateAutonomousSettings(
+        autonomousSettings.value,
+    );
+    Object.assign(autonomousSettings.value, response.data);
+}
+
+async function evaluateAutonomous() {
+    await smartHomeService.evaluateAutonomous();
+    await loadOperations();
+}
+
 onMounted(async () => {
     try {
         await refreshSessions();
         if (sessions.value.length) await selectSession(sessions.value[0].session_id);
         else await newSession();
+        await loadOperations();
     } catch (requestError) {
         error.value = requestError.message;
     }
@@ -179,5 +260,63 @@ onMounted(async () => {
             </form>
             <p v-if="error" class="inline-error">{{ error }}</p>
         </section>
+    </section>
+
+    <section class="settings-grid">
+        <article class="panel">
+            <p class="eyebrow">Voice Assistant</p>
+            <h2>Push-to-Talk</h2>
+            <p>Microphone：{{ microphoneStatus }}</p>
+            <p>Speech Provider：{{ providers.speech?.status || "unknown" }}</p>
+            <p>Wake Word：{{ providers.wake_word?.mode || "push_to_talk" }}</p>
+            <p>Last Transcript：{{ lastTranscript || "尚無語音輸入" }}</p>
+            <button class="button primary" @click="toggleRecording">
+                {{ recording ? "停止錄音" : "開始錄音" }}
+            </button>
+        </article>
+
+        <article class="panel">
+            <p class="eyebrow">Autonomous AI</p>
+            <h2>Safety Policy</h2>
+            <label><input v-model="autonomousSettings.enabled" type="checkbox"> Enabled</label>
+            <label>Mode
+                <select v-model="autonomousSettings.mode">
+                    <option value="suggest_only">suggest_only</option>
+                    <option value="safe_auto">safe_auto</option>
+                    <option value="full_auto">full_auto</option>
+                </select>
+            </label>
+            <label>Minimum Confidence
+                <input v-model.number="autonomousSettings.minimum_confidence" type="number" min="0" max="1" step="0.05">
+            </label>
+            <label>Cooldown Minutes
+                <input v-model.number="autonomousSettings.cooldown_minutes" type="number" min="0">
+            </label>
+            <label>Daily Maximum Actions
+                <input v-model.number="autonomousSettings.daily_maximum_actions" type="number" min="0">
+            </label>
+            <p>Last Event：{{ autonomous?.last_event?.event_type || "none" }}</p>
+            <p>Daily Action Count：{{ autonomous?.daily_action_count || 0 }}</p>
+            <p>Blocked Reason：{{ autonomous?.blocked_reason || "none" }}</p>
+            <button class="button primary" @click="saveAutonomousSettings">儲存設定</button>
+            <button class="button secondary" @click="evaluateAutonomous">立即評估</button>
+        </article>
+
+        <article class="panel">
+            <p class="eyebrow">Provider Status</p>
+            <h2>Runtime</h2>
+            <p v-for="(item, key) in providers" :key="key">
+                {{ key }}：{{ item.status }}
+            </p>
+        </article>
+
+        <article class="panel">
+            <p class="eyebrow">Decision Timeline</p>
+            <div v-for="event in autonomousEvents.slice(0, 10)" :key="event.event_key">
+                <strong>{{ event.event_type }}</strong>
+                <p>{{ event.reasoning_summary }}</p>
+                <small>{{ event.status }} · {{ event.blocked_reason || "allowed" }}</small>
+            </div>
+        </article>
     </section>
 </template>

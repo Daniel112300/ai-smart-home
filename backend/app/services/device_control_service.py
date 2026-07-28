@@ -10,10 +10,14 @@ class DeviceControlService:
         "allow_simulation_when_offline",
     }
 
-    def __init__(self, repository, adapter_resolver, device_registry=None):
+    def __init__(
+        self, repository, adapter_resolver, device_registry=None,
+        hardware_provider=None,
+    ):
         self.repository = repository
         self.adapter_resolver = adapter_resolver
         self.device_registry = device_registry
+        self.hardware_provider = hardware_provider
 
     def list_devices(self):
         return [
@@ -60,6 +64,11 @@ class DeviceControlService:
             )
             return None, {"code": "ACTION_UNSUPPORTED", "message": "Device 不支援此 Action。"}
 
+        if self.hardware_provider and device_id in {
+            "air_conditioner", "fan", "living_room_light", "bedroom_light",
+        }:
+            return self._execute_hardware(device, action, source, parameters)
+
         adapter = self.adapter_resolver.resolve(device)
         adapter_result = adapter.execute_action(device, action)
         if not adapter_result["success"]:
@@ -98,6 +107,34 @@ class DeviceControlService:
             adapter.adapter_type,
             adapter_result["simulated"],
             adapter_result["controller_status"],
+        ), None
+
+    def _execute_hardware(self, device, action, source, parameters):
+        from app.providers.hardware.base import HardwareProviderError
+        try:
+            result = self.hardware_provider.execute_device_action(
+                device["device_id"], action, parameters
+            )
+        except HardwareProviderError as error:
+            self._record_failure(
+                device, action, source, error.code, error.message,
+                adapter_type=self.hardware_provider.name,
+                controller_status="offline",
+            )
+            return None, {"code": error.code, "message": error.message}
+        status = "mock" if self.hardware_provider.name == "mock" else "online"
+        persisted = self.repository.persist_device_control(
+            device_id=device["device_id"], action=action,
+            previous_state=device["status"], new_state=result["state"],
+            source=source, result="success",
+            message="Hardware Provider 執行成功。",
+            adapter_type=self.hardware_provider.name,
+            simulated=bool(result.get("simulated", False)),
+            controller_status=status,
+        )
+        return self._control_response(
+            persisted["device"], self.hardware_provider.name,
+            bool(result.get("simulated", False)), status,
         ), None
 
     def _simulate_offline_control(self, device, action, source, controller_result):

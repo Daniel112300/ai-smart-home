@@ -1447,3 +1447,113 @@ class MySqlRepository(BaseRepository):
             )
             connection.commit()
         return self.get_pending_action(action_id)
+
+    def add_hardware_sync_log(self, entry):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO hardware_sync_logs "
+                "(provider,status,error_code,duration_ms) VALUES (%s,%s,%s,%s)",
+                (entry["provider"], entry["status"], entry.get("error_code"),
+                 entry.get("duration_ms")),
+            )
+            connection.commit()
+        return entry
+
+    def add_voice_request(self, entry):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO voice_requests "
+                "(request_id,source,transcript,status,provider,duration_ms) "
+                "VALUES (%s,%s,%s,%s,%s,%s)",
+                (entry["request_id"], entry["source"], entry.get("transcript"),
+                 entry["status"], entry["provider"], entry.get("duration_ms")),
+            )
+            connection.commit()
+        return entry
+
+    def get_autonomous_settings(self):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT enabled,mode,check_interval_seconds,"
+                "allowed_devices_json AS allowed_devices,"
+                "allowed_actions_json AS allowed_actions,quiet_hours_start,"
+                "quiet_hours_end,minimum_confidence,cooldown_minutes,"
+                "daily_maximum_actions,notify_before_action "
+                "FROM autonomous_settings WHERE profile_key='default'"
+            )
+            item = cursor.fetchone()
+        for key in ("allowed_devices", "allowed_actions"):
+            if item and isinstance(item.get(key), str):
+                item[key] = json.loads(item[key])
+        return item
+
+    def update_autonomous_settings(self, updates):
+        allowed = {
+            "enabled", "mode", "check_interval_seconds", "allowed_devices",
+            "allowed_actions", "quiet_hours_start", "quiet_hours_end",
+            "minimum_confidence", "cooldown_minutes", "daily_maximum_actions",
+            "notify_before_action",
+        }
+        values = {key: value for key, value in updates.items() if key in allowed}
+        for key in ("allowed_devices", "allowed_actions"):
+            if key in values:
+                values[f"{key}_json"] = json.dumps(values.pop(key))
+        if values:
+            assignments = ", ".join(f"{key}=%s" for key in values)
+            with self.connection() as connection:
+                cursor = connection.cursor()
+                cursor.execute(
+                    f"UPDATE autonomous_settings SET {assignments} "
+                    "WHERE profile_key='default'", tuple(values.values())
+                )
+                connection.commit()
+        return self.get_autonomous_settings()
+
+    def add_autonomous_event(self, event):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT IGNORE INTO autonomous_events "
+                "(event_key,event_type,status,context_json,recommendation,confidence,"
+                "action_json,blocked_reason,reasoning_summary) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    event["event_key"], event["event_type"], event["status"],
+                    json.dumps(event["context"], default=str),
+                    event.get("recommendation"), event.get("confidence"),
+                    json.dumps(event.get("action"), default=str)
+                    if event.get("action") else None,
+                    event.get("blocked_reason"), event.get("reasoning_summary"),
+                ),
+            )
+            inserted = cursor.rowcount
+            connection.commit()
+        return event if inserted else None
+
+    def list_autonomous_events(self, limit=100):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT id,event_key,event_type,status,context_json AS context,"
+                "recommendation,confidence,action_json AS action,blocked_reason,"
+                "reasoning_summary,created_at FROM autonomous_events "
+                "ORDER BY created_at DESC LIMIT %s", (limit,)
+            )
+            items = cursor.fetchall()
+        for item in items:
+            for key in ("context", "action"):
+                if isinstance(item.get(key), str):
+                    item[key] = json.loads(item[key])
+        return items
+
+    def count_autonomous_actions_today(self):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "SELECT COUNT(*) FROM autonomous_events "
+                "WHERE status='executed' AND DATE(created_at)=UTC_DATE()"
+            )
+            return cursor.fetchone()[0]

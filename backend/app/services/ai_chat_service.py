@@ -107,6 +107,14 @@ control_device 與 create_automation 只可建立待確認 Action，不得自行
             "pending_actions": pending_actions,
         }
 
+    def handle_input(self, payload):
+        if payload.get("input_type") not in {"text", "voice", "autonomous"}:
+            raise ValueError("不支援的 AI input_type。")
+        content = str(payload.get("content") or "").strip()
+        if not content:
+            raise ValueError("AI content 不可為空。")
+        return self.chat(content, payload.get("session_id"))
+
     def confirm(self, action_id):
         existing = self.confirmations.repository.get_pending_action(action_id)
         if existing and existing["status"] == "succeeded":

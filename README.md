@@ -1,5 +1,16 @@
 # AI Smart Home
 
+## Runtime Integration
+
+Web MVP 支援可切換的 AI、Calendar、Weather、Speech 與 Hardware Provider，並提供 Text、Voice 與 Autonomous 三種 AI 輸入模式。預設 Hardware、Speech 與 AI 使用 Mock；Autonomous AI 預設停用且為 `suggest_only`。
+
+- [Final Architecture](docs/final-architecture.md)
+- [ESP32 Hardware API](docs/esp32-hardware-api.md)
+- [Voice Flow](docs/voice-flow.md)
+- [Autonomous AI](docs/autonomous-ai.md)
+- [Raspberry Pi Deployment](docs/raspberry-pi-deployment.md)
+- [Demo Guide](docs/demo-guide.md)
+
 AI Smart Home 是以 Raspberry Pi 5 為部署目標，結合 Vue 3、Flask、MySQL 8、ESP32-S3、ESP-Claw 與 AI Agent 的智慧家庭節能控制系統。
 
 目前 Web MVP 可在 Windows 本機啟動，提供 Dashboard、Device、Automation、History、AI Chat、Settings 與 System Status。Fixed Device 可依設定使用 Mock Adapter 或 ESP32 HTTP Adapter；ESP-Claw 與 AI 尚未實際串接。

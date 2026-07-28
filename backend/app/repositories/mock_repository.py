@@ -162,6 +162,20 @@ class MockRepository(BaseRepository):
         self.ai_sessions = []
         self.ai_messages = []
         self.ai_pending_actions = []
+        self.hardware_sync_logs = []
+        self.voice_requests = []
+        self.autonomous_events = []
+        self.autonomous_settings = {
+            "enabled": False, "mode": "suggest_only",
+            "check_interval_seconds": 60,
+            "allowed_devices": [
+                "air_conditioner", "fan", "living_room_light", "bedroom_light",
+            ],
+            "allowed_actions": ["turn_on", "turn_off"],
+            "quiet_hours_start": None, "quiet_hours_end": None,
+            "minimum_confidence": 0.85, "cooldown_minutes": 30,
+            "daily_maximum_actions": 10, "notify_before_action": True,
+        }
         self.settings = {
             "system_mode": "auto",
             "temperature_threshold": 26,
@@ -985,3 +999,41 @@ class MockRepository(BaseRepository):
         item.update(deepcopy(updates))
         item["updated_at"] = utc_now()
         return deepcopy(item)
+
+    def add_hardware_sync_log(self, entry):
+        item = {"id": len(self.hardware_sync_logs) + 1, **deepcopy(entry),
+                "created_at": utc_now()}
+        self.hardware_sync_logs.insert(0, item)
+        return deepcopy(item)
+
+    def add_voice_request(self, entry):
+        item = {"id": len(self.voice_requests) + 1, **deepcopy(entry),
+                "created_at": utc_now()}
+        self.voice_requests.insert(0, item)
+        return deepcopy(item)
+
+    def get_autonomous_settings(self):
+        return deepcopy(self.autonomous_settings)
+
+    def update_autonomous_settings(self, updates):
+        self.autonomous_settings.update(deepcopy(updates))
+        return self.get_autonomous_settings()
+
+    def add_autonomous_event(self, event):
+        if any(item["event_key"] == event["event_key"] for item in self.autonomous_events):
+            return None
+        item = {"id": len(self.autonomous_events) + 1, **deepcopy(event),
+                "created_at": utc_now()}
+        self.autonomous_events.insert(0, item)
+        return deepcopy(item)
+
+    def list_autonomous_events(self, limit=100):
+        return deepcopy(self.autonomous_events[:limit])
+
+    def count_autonomous_actions_today(self):
+        today = utc_now()[:10]
+        return sum(
+            item.get("status") == "executed"
+            and str(item.get("created_at", "")).startswith(today)
+            for item in self.autonomous_events
+        )
