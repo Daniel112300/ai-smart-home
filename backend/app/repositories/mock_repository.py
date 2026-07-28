@@ -144,6 +144,9 @@ class MockRepository(BaseRepository):
         self.weather_cache = []
         self.decision_contexts = []
         self.decision_history = []
+        self.ai_sessions = []
+        self.ai_messages = []
+        self.ai_pending_actions = []
         self.settings = {
             "system_mode": "auto",
             "temperature_threshold": 26,
@@ -880,3 +883,69 @@ class MockRepository(BaseRepository):
 
     def list_decision_history(self, limit=100):
         return deepcopy(self.decision_history[:limit])
+
+    def create_ai_session(self, title):
+        from uuid import uuid4
+        item = {
+            "session_id": uuid4().hex, "title": title, "status": "active",
+            "created_at": utc_now(), "updated_at": utc_now(),
+        }
+        self.ai_sessions.insert(0, item)
+        return deepcopy(item)
+
+    def get_ai_session(self, session_id):
+        return deepcopy(next(
+            (item for item in self.ai_sessions if item["session_id"] == session_id),
+            None,
+        ))
+
+    def list_ai_sessions(self):
+        return deepcopy(self.ai_sessions)
+
+    def add_ai_message(self, session_id, role, content, metadata=None):
+        item = {
+            "id": len(self.ai_messages) + 1, "session_id": session_id,
+            "role": role, "content": content, "created_at": utc_now(),
+            **(metadata or {}),
+        }
+        self.ai_messages.append(item)
+        session = next(
+            (entry for entry in self.ai_sessions if entry["session_id"] == session_id),
+            None,
+        )
+        if session:
+            session["updated_at"] = item["created_at"]
+        return deepcopy(item)
+
+    def list_ai_messages(self, session_id):
+        return deepcopy([
+            item for item in self.ai_messages if item["session_id"] == session_id
+        ])
+
+    def create_pending_action(self, action):
+        item = {**deepcopy(action), "created_at": utc_now(), "updated_at": utc_now()}
+        self.ai_pending_actions.append(item)
+        return deepcopy(item)
+
+    def get_pending_action(self, action_id):
+        return deepcopy(next(
+            (item for item in self.ai_pending_actions if item["action_id"] == action_id),
+            None,
+        ))
+
+    def list_pending_actions(self, session_id=None):
+        items = self.ai_pending_actions
+        if session_id:
+            items = [item for item in items if item["session_id"] == session_id]
+        return deepcopy([item for item in items if item["status"] == "pending"])
+
+    def update_pending_action(self, action_id, updates):
+        item = next(
+            (entry for entry in self.ai_pending_actions if entry["action_id"] == action_id),
+            None,
+        )
+        if not item:
+            return None
+        item.update(deepcopy(updates))
+        item["updated_at"] = utc_now()
+        return deepcopy(item)

@@ -60,3 +60,18 @@ class AppConfig:
         os.getenv("AUTOMATION_MAX_ACTIONS_PER_RULE", "10")
     )
     CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+    AI_PROVIDER = os.getenv("AI_PROVIDER", "mock").lower()
+    AI_FALLBACK_TO_MOCK = os.getenv("AI_FALLBACK_TO_MOCK", "false").lower() == "true"
+    OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+    OPENAI_MODEL = os.getenv("OPENAI_MODEL", "")
+    OPENAI_TIMEOUT_SECONDS = float(os.getenv("OPENAI_TIMEOUT_SECONDS", "30"))
+    OPENAI_MAX_OUTPUT_TOKENS = (
+        int(os.getenv("OPENAI_MAX_OUTPUT_TOKENS"))
+        if os.getenv("OPENAI_MAX_OUTPUT_TOKENS")
+        else None
+    )
+    OPENAI_STORE_RESPONSES = (
+        os.getenv("OPENAI_STORE_RESPONSES", "false").lower() == "true"
+    )
+    AI_MAX_TOOL_CALLS = int(os.getenv("AI_MAX_TOOL_CALLS", "5"))
+    AI_ACTION_EXPIRY_SECONDS = int(os.getenv("AI_ACTION_EXPIRY_SECONDS", "600"))

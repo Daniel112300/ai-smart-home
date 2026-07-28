@@ -86,10 +86,20 @@ export const smartHomeService = {
         { enabled },
     ),
     history: (params) => apiClient.get("/history", { params }),
-    sendAiMessage: (message) => apiClient.post("/ai/messages", {
-        conversation_id: "web_mvp",
+    sendAiMessage: (message, sessionId = null) => apiClient.post("/ai/chat", {
+        input_type: "text",
         message,
+        session_id: sessionId,
     }),
+    aiSessions: () => apiClient.get("/ai/sessions"),
+    createAiSession: (title = "新對話") => apiClient.post("/ai/sessions", { title }),
+    aiMessages: (sessionId) => apiClient.get(`/ai/sessions/${sessionId}/messages`),
+    pendingAiActions: (sessionId = null) => apiClient.get(
+        "/ai/actions/pending",
+        { params: sessionId ? { session_id: sessionId } : {} },
+    ),
+    confirmAiAction: (actionId) => apiClient.post(`/ai/actions/${actionId}/confirm`, {}),
+    rejectAiAction: (actionId) => apiClient.post(`/ai/actions/${actionId}/reject`, {}),
     settings: () => apiClient.get("/settings"),
     updateSettings: (settings) => apiClient.patch("/settings", settings),
     systemStatus: () => apiClient.get("/system-status"),

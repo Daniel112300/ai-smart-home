@@ -4,7 +4,12 @@ from app.clients.esp32_hardware_client import Esp32HardwareClient
 from app.clients.mock_esp32_hardware_client import MockEsp32HardwareClient
 from app.repositories.mock_repository import MockRepository
 from app.repositories.mysql_repository import MySqlRepository
-from app.services.ai_chat_service import AIChatService
+from app.services.ai_chat_service import AIAgentService
+from app.services.ai_context_sanitizer import AIContextSanitizer
+from app.services.confirmation_service import ConfirmationService
+from app.services.conversation_service import ConversationService
+from app.services.tool_argument_validator import ToolArgumentValidator
+from app.services.tool_registry_service import ToolRegistryService
 from app.services.automation_service import AutomationService
 from app.services.automation_engine import AutomationEngine
 from app.services.automation_scheduler import AutomationScheduler
@@ -16,6 +21,7 @@ from app.services.port_validation_service import PortValidationService
 from app.services.sensor_service import SensorService
 from app.services.system_health_service import SystemHealthService
 from app.providers.ai.mock import MockAiProvider
+from app.providers.ai.openai import OpenAiProvider
 from app.providers.calendar.mock import MockCalendarProvider
 from app.providers.speech.mock import MockSpeechProvider
 from app.providers.weather.mock import MockWeatherProvider
@@ -87,7 +93,12 @@ class ServiceContainer:
             self.automation_engine,
             config["APP_TIMEZONE"],
         )
-        self.ai_provider = MockAiProvider()
+        self.mock_ai_provider = MockAiProvider()
+        self.ai_provider = (
+            OpenAiProvider(config, client=config.get("OPENAI_CLIENT"))
+            if config["AI_PROVIDER"] == "openai"
+            else self.mock_ai_provider
+        )
         self.calendar_provider = MockCalendarProvider()
         self.weather_provider = MockWeatherProvider()
         self.speech_provider = MockSpeechProvider()
@@ -117,7 +128,23 @@ class ServiceContainer:
         self.decision_engine = DecisionEngineService(
             self.repository, self.context_builder, self.ai_provider
         )
-        self.ai_chat = AIChatService(self.devices, self.sensors)
+        self.conversations = ConversationService(self.repository)
+        self.ai_context_sanitizer = AIContextSanitizer()
+        self.tool_registry = ToolRegistryService(
+            self.context_builder, self.devices, self.automations
+        )
+        self.tool_validator = ToolArgumentValidator()
+        self.confirmations = ConfirmationService(
+            self.repository, self.tool_registry,
+            config["AI_ACTION_EXPIRY_SECONDS"],
+        )
+        self.ai_chat = AIAgentService(
+            self.ai_provider, self.mock_ai_provider,
+            config["AI_FALLBACK_TO_MOCK"], self.conversations,
+            self.context_builder, self.ai_context_sanitizer,
+            self.tool_registry, self.tool_validator, self.confirmations,
+            config["AI_MAX_TOOL_CALLS"],
+        )
         self.health = SystemHealthService(
             self.repository,
             self.devices,

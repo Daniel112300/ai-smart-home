@@ -1226,3 +1226,134 @@ class MySqlRepository(BaseRepository):
                 if isinstance(item.get(field), str):
                     item[field] = json.loads(item[field])
         return items
+
+    def create_ai_session(self, title):
+        from uuid import uuid4
+        session_id = uuid4().hex
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO ai_chat_sessions (session_id,title,status) VALUES (%s,%s,'active')",
+                (session_id, title),
+            )
+            connection.commit()
+        return self.get_ai_session(session_id)
+
+    def get_ai_session(self, session_id):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT session_id,title,status,created_at,updated_at "
+                "FROM ai_chat_sessions WHERE session_id=%s", (session_id,)
+            )
+            return cursor.fetchone()
+
+    def list_ai_sessions(self):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT session_id,title,status,created_at,updated_at "
+                "FROM ai_chat_sessions ORDER BY updated_at DESC"
+            )
+            return cursor.fetchall()
+
+    def add_ai_message(self, session_id, role, content, metadata=None):
+        metadata = metadata or {}
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO ai_chat_messages "
+                "(session_id,role,content,provider,model,response_id,tool_call_id,"
+                "input_tokens,output_tokens,status) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    session_id, role, content, metadata.get("provider"),
+                    metadata.get("model"), metadata.get("response_id"),
+                    metadata.get("tool_call_id"), metadata.get("input_tokens"),
+                    metadata.get("output_tokens"), metadata.get("status", "completed"),
+                ),
+            )
+            message_id = cursor.lastrowid
+            cursor.execute(
+                "UPDATE ai_chat_sessions SET updated_at=UTC_TIMESTAMP(6) WHERE session_id=%s",
+                (session_id,),
+            )
+            connection.commit()
+        return {"id": message_id, "session_id": session_id, "role": role, "content": content}
+
+    def list_ai_messages(self, session_id):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT id,session_id,role,content,provider,model,response_id,"
+                "tool_call_id,input_tokens,output_tokens,status,created_at "
+                "FROM ai_chat_messages WHERE session_id=%s ORDER BY id",
+                (session_id,),
+            )
+            return cursor.fetchall()
+
+    def create_pending_action(self, action):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO ai_pending_actions "
+                "(action_id,session_id,message_id,response_id,tool_call_id,tool_name,"
+                "arguments_json,status,expires_at,idempotency_key) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    action["action_id"], action["session_id"], action.get("message_id"),
+                    action.get("response_id"), action["tool_call_id"], action["tool_name"],
+                    json.dumps(action["arguments"], ensure_ascii=False),
+                    action["status"], action["expires_at"], action["idempotency_key"],
+                ),
+            )
+            connection.commit()
+        return self.get_pending_action(action["action_id"])
+
+    def get_pending_action(self, action_id):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute("SELECT * FROM ai_pending_actions WHERE action_id=%s", (action_id,))
+            item = cursor.fetchone()
+        if item and isinstance(item.get("arguments_json"), str):
+            item["arguments"] = json.loads(item.pop("arguments_json"))
+        elif item:
+            item["arguments"] = item.pop("arguments_json")
+        if item and isinstance(item.get("result_json"), str):
+            item["result"] = json.loads(item.pop("result_json"))
+        return item
+
+    def list_pending_actions(self, session_id=None):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            query = "SELECT action_id FROM ai_pending_actions WHERE status='pending'"
+            params = ()
+            if session_id:
+                query += " AND session_id=%s"
+                params = (session_id,)
+            query += " ORDER BY created_at DESC"
+            cursor.execute(query, params)
+            ids = [row["action_id"] for row in cursor.fetchall()]
+        return [self.get_pending_action(action_id) for action_id in ids]
+
+    def update_pending_action(self, action_id, updates):
+        allowed = {
+            "status", "result", "error_code", "confirmed_at", "rejected_at",
+            "executed_at",
+        }
+        values = {key: value for key, value in updates.items() if key in allowed}
+        if "result" in values:
+            values["result_json"] = json.dumps(
+                values.pop("result"), ensure_ascii=False, default=str
+            )
+        if not values:
+            return self.get_pending_action(action_id)
+        assignments = ", ".join(f"{key}=%s" for key in values)
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                f"UPDATE ai_pending_actions SET {assignments},updated_at=UTC_TIMESTAMP(6) "
+                "WHERE action_id=%s",
+                (*values.values(), action_id),
+            )
+            connection.commit()
+        return self.get_pending_action(action_id)
