@@ -20,6 +20,15 @@ const sensorFilters = ref({
     start: "",
     end: "",
 });
+const automationFilters = ref({
+    rule_id: "",
+    status: "",
+    trigger_type: "",
+    device_id: "",
+    error_code: "",
+    start: "",
+    end: "",
+});
 let searchTimer;
 
 function sensorQueryParams() {
@@ -54,6 +63,23 @@ async function loadHistory() {
                 page_size: sensorItems.length,
                 total_items: sensorItems.length,
             };
+        } else if (filters.value.type === "automation_execution") {
+            const items = (await smartHomeService.automationExecutions({
+                ...automationFilters.value,
+                rule_id: automationFilters.value.rule_id || undefined,
+                start: automationFilters.value.start
+                    ? new Date(automationFilters.value.start).toISOString()
+                    : undefined,
+                end: automationFilters.value.end
+                    ? new Date(automationFilters.value.end).toISOString()
+                    : undefined,
+            })).data;
+            result.value = {
+                items,
+                page: 1,
+                page_size: items.length,
+                total_items: items.length,
+            };
         } else {
             result.value = (await smartHomeService.history(filters.value)).data;
         }
@@ -78,6 +104,12 @@ watch(sensorFilters, () => {
     searchTimer = setTimeout(loadHistory, 250);
 }, { deep: true });
 
+watch(automationFilters, () => {
+    if (filters.value.type !== "automation_execution") return;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadHistory, 250);
+}, { deep: true });
+
 onMounted(loadHistory);
 </script>
 
@@ -96,12 +128,38 @@ onMounted(loadHistory);
                 <option value="device_control">Device Control</option>
                 <option value="sensor">Sensor</option>
                 <option value="automation">Automation</option>
+                <option value="automation_execution">Automation Execution</option>
                 <option value="ai_interaction">AI Interaction</option>
                 <option value="error">Error Log</option>
             </select>
         </label>
         <label>日期<input v-model="filters.date" type="date"></label>
         <label class="filter-grow">關鍵字<input v-model="filters.keyword" type="search" placeholder="搜尋紀錄"></label>
+    </section>
+    <section v-if="filters.type === 'automation_execution'" class="filter-bar sensor-filter-bar">
+        <label>Rule ID<input v-model="automationFilters.rule_id" type="number" min="1"></label>
+        <label>Status
+            <select v-model="automationFilters.status">
+                <option value="">全部</option>
+                <option value="success">success</option>
+                <option value="partial_success">partial_success</option>
+                <option value="failed">failed</option>
+                <option value="skipped">skipped</option>
+            </select>
+        </label>
+        <label>Trigger
+            <select v-model="automationFilters.trigger_type">
+                <option value="">全部</option>
+                <option value="sensor_change">sensor_change</option>
+                <option value="schedule">schedule</option>
+                <option value="interval">interval</option>
+                <option value="manual">manual</option>
+            </select>
+        </label>
+        <label>Device<input v-model="automationFilters.device_id" placeholder="air_conditioner"></label>
+        <label>Error Code<input v-model="automationFilters.error_code"></label>
+        <label>開始<input v-model="automationFilters.start" type="datetime-local"></label>
+        <label>結束<input v-model="automationFilters.end" type="datetime-local"></label>
     </section>
     <section v-if="filters.type === 'sensor'" class="filter-bar sensor-filter-bar">
         <label>Sensor
@@ -142,6 +200,16 @@ onMounted(loadHistory);
                                 <th>Received At</th>
                                 <th>Controller</th>
                             </template>
+                            <template v-else-if="filters.type === 'automation_execution'">
+                                <th>Rule</th>
+                                <th>Condition</th>
+                                <th>Trigger</th>
+                                <th>Source</th>
+                                <th>Started</th>
+                                <th>Completed</th>
+                                <th>Status</th>
+                                <th>Error</th>
+                            </template>
                             <template v-else>
                             <th>Type</th>
                             <th>內容</th>
@@ -169,6 +237,16 @@ onMounted(loadHistory);
                                 <td>{{ formatTaipeiTime(entry.measured_at) }}</td>
                                 <td>{{ formatTaipeiTime(entry.received_at) }}</td>
                                 <td><code>{{ entry.controller_id }}</code></td>
+                            </template>
+                            <template v-else-if="filters.type === 'automation_execution'">
+                                <td>{{ entry.rule_name || entry.rule_id }}</td>
+                                <td>{{ entry.condition_result?.matched ?? entry.condition_result ?? "—" }}</td>
+                                <td><code>{{ entry.trigger_type }}</code></td>
+                                <td><code>{{ entry.trigger_source }}</code></td>
+                                <td>{{ formatTaipeiTime(entry.started_at) }}</td>
+                                <td>{{ formatTaipeiTime(entry.completed_at) }}</td>
+                                <td><StatusBadge :value="entry.status" /></td>
+                                <td><code>{{ entry.error_code || "—" }}</code></td>
                             </template>
                             <template v-else>
                             <td><span class="type-label">{{ entry.history_type }}</span></td>

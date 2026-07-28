@@ -261,3 +261,10 @@ Dashboard 使用 `/api/v1/environment/latest`，集中顯示 Temperature、Humid
 History 的 Sensor 模式支援 Sensor Key、Capability、Quality、Source、Controller 與日期範圍，時間統一轉為 Asia/Taipei。System Status 顯示 Sensor Hub Mode、Controller Status、Last Seen、Response Time、Firmware、RSSI、Free Heap、Sensor／Stale／Invalid 數量。
 
 無資料顯示「尚未收到感測資料」；Mock 模式固定標示 Mock Sensor Data，不得呈現為真實 ESP32 Online。
+## Automation Engine UI
+
+Automation Page 提供 Rule 列表、Enabled 狀態、Trigger、Condition、Action、Last Triggered、Next Run、Engine Status，以及編輯、測試、立即執行與刪除操作。
+
+建立／編輯使用五步驟 Wizard：基本資料、Trigger／Condition、排程與 cooldown、Active Registry Device／Action、確認。使用者只能選擇結構化欄位，不可輸入 SQL、Python、GPIO 或任意 URL。
+
+Dashboard 顯示 Active Automation Count、Engine Status 與 Last Evaluation；History 提供 Automation Execution 篩選；System Status 顯示 Scheduler、最近成功／失敗、Active Rule 與 Running Execution。

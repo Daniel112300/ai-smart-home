@@ -151,3 +151,14 @@ Fixed Control Channel 與 Dynamic Device Channel 保持分離。只有 `provisio
 | Sensor Repository | Transaction、Latest、History、Sensor Status 與 Controller Status | 驗證 HTTP Request |
 
 資料只可經 `ESP32 Hardware API → Flask Sensor Route → SensorService → Repository → MySQL 8`。Frontend、Automation 與未來 AI 不直接存取 ESP32 或 Sensor Table。
+## Automation Engine 模組
+
+| 模組 | 責任 | 邊界 |
+|---|---|---|
+| AutomationService | Rule CRUD、啟用／停用、結構化 AI Agent 介面 | 不執行 Device Action |
+| ConditionEvaluator | 驗證及判斷白名單 Condition | 不使用 `eval()`，不執行任意程式 |
+| AutomationEngine | Rule gate、cooldown、lock、冪等、Action 與 Execution 紀錄 | 不直接操作硬體或資料表 |
+| AutomationScheduler | 週期呼叫 Sensor／Schedule evaluation | 不包含規則判斷 |
+| DeviceControlService | 執行 Automation Device Action | 為唯一固定設備控制入口 |
+
+Automation Context 僅由 `SensorService.get_automation_context()` 提供。未來 AI Agent 僅能呼叫 AutomationService 的結構化介面，不得產生或執行 SQL、Python、GPIO 或任意 URL。

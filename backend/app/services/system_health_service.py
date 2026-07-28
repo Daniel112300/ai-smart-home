@@ -1,8 +1,12 @@
 class SystemHealthService:
-    def __init__(self, repository, device_service, sensor_service, use_mock_repository):
+    def __init__(
+        self, repository, device_service, sensor_service,
+        automation_engine, use_mock_repository,
+    ):
         self.repository = repository
         self.device_service = device_service
         self.sensor_service = sensor_service
+        self.automation_engine = automation_engine
         self.use_mock_repository = use_mock_repository
 
     def status(self):
@@ -38,6 +42,7 @@ class SystemHealthService:
                 ),
                 "mode": self.sensor_service.hardware_client.mode,
             },
+            "automation_engine": self.automation_engine.get_engine_status(),
             "esp_claw": "not_connected",
             "ai_service": "mock",
             "demo_mode": self.use_mock_repository,

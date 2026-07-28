@@ -17,6 +17,7 @@ const services = computed(() => [
     { key: "raspberry_pi", name: "Raspberry Pi 5", detail: "最終部署目標" },
     { key: "esp32_s3", name: "ESP32 Controller", detail: "Fixed Control Channel" },
     { key: "sensor_hub", name: "Sensor Hub", detail: "Telemetry Poll／Push Pipeline" },
+    { key: "automation_engine", name: "Automation Engine", detail: "Rule Evaluation 與 Scheduler" },
     { key: "esp_claw", name: "ESP-Claw", detail: "Dynamic Device Channel" },
     { key: "ai_service", name: "AI Service", detail: "目前使用 Mock AI" },
 ]);
@@ -76,8 +77,23 @@ onMounted(loadStatus);
                             · Invalid：{{ status.sensor_hub.invalid_sensor_count }}
                         </p>
                     </template>
+                    <template v-if="service.key === 'automation_engine' && status.automation_engine">
+                        <p>
+                            Last Evaluation：{{ formatTaipeiTime(status.automation_engine.last_evaluation_at) }}
+                            · Scheduler：{{ status.automation_engine.scheduler_status }}
+                        </p>
+                        <p>
+                            Last Success：{{ formatTaipeiTime(status.automation_engine.last_successful_run_at) }}
+                            · Last Failure：{{ formatTaipeiTime(status.automation_engine.last_failed_run_at) }}
+                        </p>
+                        <p>
+                            Active Rules：{{ status.automation_engine.active_rule_count }}
+                            · Running：{{ status.automation_engine.running_execution_count }}
+                            · Interval：{{ status.automation_engine.evaluation_interval_seconds }} 秒
+                        </p>
+                    </template>
                 </div>
-                <StatusBadge :value="service.key === 'sensor_hub' ? status.sensor_hub?.status || 'unknown' : status[service.key] || 'offline'" />
+                <StatusBadge :value="service.key === 'sensor_hub' ? status.sensor_hub?.status || 'unknown' : service.key === 'automation_engine' ? status.automation_engine?.status || 'unknown' : status[service.key] || 'offline'" />
             </article>
         </section>
     </PageState>

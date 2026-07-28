@@ -30,12 +30,17 @@ def ingest_sensors():
         source="esp32_push",
         idempotency_key=request.headers.get("Idempotency-Key"),
     )
+    if result:
+        current_app.extensions["services"].automation_engine.process_sensor_update()
     return _sensor_response(result, error, "Sensor readings 已接收。", 202)
 
 
 @sensors_blueprint.post("/sensors/poll")
 def poll_sensors():
-    result, error = current_app.extensions["services"].sensors.fetch_from_controller()
+    services = current_app.extensions["services"]
+    result, error = services.sensors.fetch_from_controller()
+    if result:
+        services.automation_engine.process_sensor_update()
     return _sensor_response(result, error, "Sensor Controller polling 完成。")
 
 

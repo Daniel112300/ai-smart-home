@@ -152,6 +152,10 @@ class SensorService:
             allow_mock_fetch
             and self.hardware_client.mode == "mock"
             and not any(latest.values())
+            and not any(
+                self.repository.get_latest_sensor_reading(sensor_key, valid_only=False)
+                for sensor_key in CORE_SENSOR_KEYS.values()
+            )
         ):
             self.fetch_from_controller()
             return self.get_latest_environment_state(allow_mock_fetch=False)

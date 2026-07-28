@@ -53,6 +53,27 @@ export const smartHomeService = {
         `/devices/${deviceId}/controller-status`,
     ),
     automations: () => apiClient.get("/automations"),
+    automation: (ruleId) => apiClient.get(`/automations/${ruleId}`),
+    createAutomation: (payload) => apiClient.post("/automations", payload),
+    replaceAutomation: (ruleId, payload) => apiClient.put(
+        `/automations/${ruleId}`,
+        payload,
+    ),
+    deleteAutomation: (ruleId) => apiClient.delete(`/automations/${ruleId}`),
+    enableAutomation: (ruleId) => apiClient.post(`/automations/${ruleId}/enable`, {}),
+    disableAutomation: (ruleId) => apiClient.post(`/automations/${ruleId}/disable`, {}),
+    testAutomation: (ruleId) => apiClient.post(`/automations/${ruleId}/test`, {}),
+    runAutomation: (ruleId) => apiClient.post(`/automations/${ruleId}/run`, {}),
+    automationHistory: (ruleId, params = {}) => apiClient.get(
+        `/automations/${ruleId}/history`,
+        { params },
+    ),
+    automationExecutions: (params = {}) => apiClient.get(
+        "/automation-executions",
+        { params },
+    ),
+    automationEngineStatus: () => apiClient.get("/automation-engine/status"),
+    evaluateAutomations: () => apiClient.post("/automation-engine/evaluate", {}),
     updateAutomation: (automationId, enabled) => apiClient.patch(
         `/automations/${automationId}/state`,
         { enabled },

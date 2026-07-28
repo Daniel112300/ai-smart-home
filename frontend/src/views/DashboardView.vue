@@ -162,6 +162,15 @@ onBeforeUnmount(() => {
                 <strong>{{ dashboard.connected_device_count }}<small>/ {{ dashboard.device_count }}</small></strong>
                 <span>Fixed Control Channel</span>
             </article>
+            <article class="metric-card">
+                <span class="metric-icon">↻</span>
+                <p>Active Automation</p>
+                <strong>{{ dashboard.automation?.active_count || 0 }}</strong>
+                <span>
+                    <StatusBadge :value="dashboard.automation?.engine_status || 'unknown'" />
+                    {{ formatTaipeiTime(dashboard.automation?.last_evaluation_at) }}
+                </span>
+            </article>
         </section>
 
         <div class="two-column">

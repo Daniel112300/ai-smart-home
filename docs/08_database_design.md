@@ -343,3 +343,12 @@ Migration `006_sensor_telemetry.sql` 保留既有 `sensor_readings` Primary Key�
 - `controller_status`：Controller 狀態、Firmware、Uptime、RSSI、Free Heap、Response Time 與檢查時間。
 
 型別化欄位使用 `value_numeric`、`value_boolean`、`value_text`；禁止將 `27.2°C` 寫入 Value。Database 使用 UTC，Frontend 顯示 Asia/Taipei。
+## Automation Engine Schema
+
+Migration `007_automation_engine.sql` 擴充 `automation_rules`，並建立：
+
+- `automation_executions`：保存 trigger、condition result、context、狀態與錯誤。
+- `automation_execution_actions`：保存每個 Device Action、前後 State、結果及 `control_history_id`。
+- `automation_engine_status`：singleton Engine／Scheduler 狀態。
+
+`conditions_json`、`actions_json`、`days_of_week_json` 使用 MySQL 8 JSON。Database Timestamp 使用 UTC；Rule timezone 預設為 `Asia/Taipei`。Execution 與 Action 皆有 Foreign Key 及查詢索引。

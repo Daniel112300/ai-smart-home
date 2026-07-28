@@ -158,3 +158,15 @@ Telemetry 在 MySQL 與 API 使用 UTC；Web 轉為 Asia/Taipei。Temperature、
 - Web Frontend 統一顯示 Asia/Taipei，格式為 `YYYY/MM/DD HH:mm:ss`。
 - 不覆寫既有 Database Timestamp。
 - 不得提交真實 `.env`、Wi-Fi Password、API Key、Token、MySQL Password 或私人 ESP32 IP。
+## Automation Engine
+
+Automation Engine 位於 Flask Backend，資料流固定為：
+
+```text
+SensorService → AutomationEngine → DeviceControlService
+→ Device Adapter → ESP32 Hardware API → Hardware
+```
+
+Rule 支援 `sensor_change`、`schedule`、`interval`、`manual` Trigger，以及白名單 Condition Operator。所有 Device Action 均透過 `DeviceControlService` 並以 `source=automation` 寫入 `control_history`；Automation 不直接操作 GPIO、ESP32、ESP-Claw、Device State 或 Sensor Table。
+
+排程器使用 APScheduler，Evaluation 與 Schedule Job 均限制單一執行實例。Seed Rule 預設停用且標示 `development_seed=true`，需由組員確認 Device 與門檻後才可啟用。

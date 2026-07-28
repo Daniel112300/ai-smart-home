@@ -331,3 +331,19 @@ Flask API：
 | GET | `/api/v1/controllers/{controller_id}/status` | Sensor Controller 狀態 |
 
 錯誤包含 `SENSOR_CONTROLLER_OFFLINE`、`SENSOR_CONTROLLER_TIMEOUT`、`INVALID_SENSOR_PAYLOAD`、`UNKNOWN_SENSOR`、`SENSOR_NOT_ACTIVE`、`DUPLICATE_READING`、`SENSOR_DATA_STALE`、`SENSOR_AUTH_FAILED` 與 `SENSOR_VALUE_OUT_OF_RANGE`。
+## Automation API
+
+| Method | Path | 用途 |
+|---|---|---|
+| GET／POST | `/api/v1/automations` | Rule 列表／建立 |
+| GET／PUT／DELETE | `/api/v1/automations/{rule_id}` | Rule 查詢／更新／刪除 |
+| POST | `/api/v1/automations/{rule_id}/enable` | 啟用 Rule |
+| POST | `/api/v1/automations/{rule_id}/disable` | 停用 Rule |
+| POST | `/api/v1/automations/{rule_id}/test` | 僅驗證 Condition、Device 與 Action |
+| POST | `/api/v1/automations/{rule_id}/run` | 手動評估並執行 Action |
+| GET | `/api/v1/automations/{rule_id}/history` | Rule Execution History |
+| GET | `/api/v1/automation-executions` | Execution 查詢與篩選 |
+| GET | `/api/v1/automation-engine/status` | Engine 與 Scheduler 狀態 |
+| POST | `/api/v1/automation-engine/evaluate` | 開發環境手動 Evaluate |
+
+Condition 使用 `conditions_json`，Action 使用 `actions_json`。錯誤碼包含 `AUTOMATION_NOT_FOUND`、`INVALID_AUTOMATION_RULE`、`INVALID_CONDITION`、`INVALID_ACTION`、`SENSOR_DATA_UNAVAILABLE`、`DEVICE_NOT_AVAILABLE`、`AUTOMATION_COOLDOWN_ACTIVE`、`AUTOMATION_ALREADY_RUNNING`、`AUTOMATION_EXECUTION_FAILED`、`AUTOMATION_ENGINE_DISABLED`。

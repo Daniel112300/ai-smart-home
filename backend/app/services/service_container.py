@@ -6,6 +6,9 @@ from app.repositories.mock_repository import MockRepository
 from app.repositories.mysql_repository import MySqlRepository
 from app.services.ai_chat_service import AIChatService
 from app.services.automation_service import AutomationService
+from app.services.automation_engine import AutomationEngine
+from app.services.automation_scheduler import AutomationScheduler
+from app.services.condition_evaluator import ConditionEvaluator
 from app.services.device_control_service import DeviceControlService
 from app.services.device_provisioning_service import DeviceProvisioningService
 from app.services.device_registry_service import DeviceRegistryService
@@ -52,11 +55,30 @@ class ServiceContainer:
             self.sensor_hardware,
             config,
         )
-        self.automations = AutomationService(self.repository)
+        self.condition_evaluator = ConditionEvaluator()
+        self.automations = AutomationService(
+            self.repository,
+            self.condition_evaluator,
+            config["AUTOMATION_DEFAULT_COOLDOWN_SECONDS"],
+        )
+        self.automation_engine = AutomationEngine(
+            self.repository,
+            self.sensors,
+            self.devices,
+            self.device_registry,
+            self.condition_evaluator,
+            config,
+        )
+        self.automations.bind_engine(self.automation_engine)
+        self.automation_scheduler = AutomationScheduler(
+            self.automation_engine,
+            config["APP_TIMEZONE"],
+        )
         self.ai_chat = AIChatService(self.devices, self.sensors)
         self.health = SystemHealthService(
             self.repository,
             self.devices,
             self.sensors,
+            self.automation_engine,
             use_mock,
         )

@@ -115,10 +115,23 @@ class MockRepository(BaseRepository):
         }
         self.controller_statuses = {}
         self.automations = [
-            self._automation(1, "高溫有人自動開冷氣", "presence = true", "temperature > 26", "開啟冷氣", True),
-            self._automation(2, "無人自動關冷氣", "presence = false", "air_conditioner = on", "關閉冷氣", True),
-            self._automation(3, "低溫自動關冷氣", "temperature < 25", "air_conditioner = on", "關閉冷氣", True),
+            self._automation(1, "high_temperature_ac_on", "高溫自動開冷氣",
+                             "temperature", "greater_than", 28, "turn_on"),
+            self._automation(2, "low_temperature_ac_off", "低溫自動關冷氣",
+                             "temperature", "less_than", 26, "turn_off"),
+            self._automation(3, "no_presence_ac_off", "無人自動關冷氣",
+                             "presence", "equals", False, "turn_off"),
         ]
+        self.automation_executions = []
+        self.automation_execution_actions = []
+        self.automation_engine_status = {
+            "last_evaluation_at": None,
+            "last_successful_run_at": None,
+            "last_failed_run_at": None,
+            "last_error_code": None,
+            "scheduler_status": "not_started",
+            "updated_at": utc_now(),
+        }
         self.history = [
             self._history("sensor", "溫度 27.2°C", "temperature_sensor", "success"),
             self._history("automation", "高溫有人規則已檢查", None, "success"),
@@ -167,15 +180,38 @@ class MockRepository(BaseRepository):
             "updated_at": utc_now(),
         }
 
-    def _automation(self, automation_id, name, trigger, condition, action, enabled):
+    def _automation(
+        self, automation_id, rule_key, name, field, operator, value, action
+    ):
         return {
+            "id": automation_id,
             "automation_id": automation_id,
+            "rule_key": rule_key,
             "name": name,
-            "trigger": trigger,
-            "condition": condition,
-            "action": action,
-            "enabled": enabled,
-            "last_result": "尚未執行",
+            "description": "",
+            "enabled": False,
+            "trigger_type": "sensor_change",
+            "conditions_json": [{
+                "source": "environment", "field": field,
+                "operator": operator, "value": value,
+            }],
+            "actions_json": [{
+                "type": "device_control", "device_key": "air_conditioner",
+                "action": action,
+            }],
+            "condition_logic": "all",
+            "cooldown_seconds": 300,
+            "priority": 100,
+            "timezone": "Asia/Taipei",
+            "start_time": None,
+            "end_time": None,
+            "days_of_week_json": [],
+            "last_evaluated_at": None,
+            "last_triggered_at": None,
+            "next_run_at": None,
+            "development_seed": True,
+            "created_at": utc_now(),
+            "updated_at": utc_now(),
         }
 
     def _port(
@@ -288,6 +324,13 @@ class MockRepository(BaseRepository):
             if entry["history_type"] == "device_control"
         ]
         return deepcopy(controls[:limit])
+
+    def get_latest_control_history(self, device_id, source=None):
+        return next((
+            deepcopy(item) for item in self.list_control_history()
+            if item["device_id"] == device_id
+            and (not source or item.get("source") == source)
+        ), None)
 
     def list_registry_devices(self, filters):
         status = filters.get("status")
@@ -663,15 +706,126 @@ class MockRepository(BaseRepository):
             "status": severity,
         })
 
+    def list_automation_rules(self, filters=None):
+        filters = filters or {}
+        items = self.automations
+        if "enabled" in filters:
+            items = [item for item in items if item["enabled"] == filters["enabled"]]
+        if filters.get("trigger_type"):
+            items = [
+                item for item in items
+                if item["trigger_type"] == filters["trigger_type"]
+            ]
+        return deepcopy(sorted(items, key=lambda item: (item["priority"], item["id"])))
+
+    def get_automation_rule(self, rule_id):
+        return next((
+            deepcopy(item) for item in self.automations if item["id"] == rule_id
+        ), None)
+
+    def create_automation_rule(self, rule):
+        next_id = max((item["id"] for item in self.automations), default=0) + 1
+        item = {
+            **deepcopy(rule), "id": next_id, "automation_id": next_id,
+            "rule_key": rule.get("rule_key") or f"rule_{next_id}",
+            "last_evaluated_at": None, "last_triggered_at": None,
+            "created_at": utc_now(), "updated_at": utc_now(),
+        }
+        self.automations.append(item)
+        return deepcopy(item)
+
+    def update_automation_rule(self, rule_id, rule):
+        for item in self.automations:
+            if item["id"] == rule_id:
+                item.update(deepcopy(rule))
+                item["updated_at"] = utc_now()
+                return deepcopy(item)
+        return None
+
+    def delete_automation_rule(self, rule_id):
+        before = len(self.automations)
+        self.automations = [item for item in self.automations if item["id"] != rule_id]
+        return len(self.automations) < before
+
+    def set_automation_enabled(self, rule_id, enabled):
+        for item in self.automations:
+            if item["id"] == rule_id:
+                item["enabled"] = enabled
+                item["updated_at"] = utc_now()
+                return deepcopy(item)
+        return None
+
+    def touch_automation_evaluated(self, rule_id, timestamp):
+        rule = self.get_automation_rule(rule_id)
+        return self.update_automation_rule(
+            rule_id, {**rule, "last_evaluated_at": timestamp}
+        ) if rule else None
+
+    def touch_automation_triggered(self, rule_id, timestamp):
+        rule = self.get_automation_rule(rule_id)
+        return self.update_automation_rule(
+            rule_id, {**rule, "last_triggered_at": timestamp}
+        ) if rule else None
+
+    def create_automation_execution(self, execution):
+        item = {
+            **deepcopy(execution), "id": len(self.automation_executions) + 1,
+        }
+        self.automation_executions.insert(0, item)
+        return deepcopy(item)
+
+    def complete_automation_execution(
+        self, execution_id, status, completed_at, error_code, message
+    ):
+        for item in self.automation_executions:
+            if item["id"] == execution_id:
+                item.update({
+                    "status": status, "completed_at": completed_at,
+                    "error_code": error_code, "message": message,
+                })
+                return deepcopy(item)
+        return None
+
+    def create_automation_execution_action(self, action):
+        item = {
+            **deepcopy(action), "id": len(self.automation_execution_actions) + 1,
+            "created_at": utc_now(),
+        }
+        self.automation_execution_actions.append(item)
+        return deepcopy(item)
+
+    def list_automation_executions(self, filters=None):
+        filters = filters or {}
+        items = self.automation_executions
+        for field in ("rule_id", "status", "trigger_type", "error_code"):
+            if filters.get(field) is not None:
+                items = [item for item in items if item.get(field) == filters[field]]
+        if filters.get("device_id"):
+            execution_ids = {
+                item["execution_id"] for item in self.automation_execution_actions
+                if item["device_id"] == filters["device_id"]
+            }
+            items = [item for item in items if item["id"] in execution_ids]
+        return deepcopy(items)
+
+    def count_running_automation_executions(self):
+        return sum(item["status"] == "running" for item in self.automation_executions)
+
+    def update_automation_engine_status(self, updates):
+        self.automation_engine_status.update({
+            key: value for key, value in deepcopy(updates).items() if value is not None
+        })
+        self.automation_engine_status["updated_at"] = utc_now()
+        return deepcopy(self.automation_engine_status)
+
+    def get_automation_engine_status(self):
+        return deepcopy(self.automation_engine_status)
+
     def list_automations(self):
-        return deepcopy(self.automations)
+        return self.list_automation_rules()
 
     def update_automation(self, automation_id, enabled):
-        for automation in self.automations:
-            if automation["automation_id"] == automation_id:
-                automation["enabled"] = enabled
-                return deepcopy(automation)
-        return None
+        return self.set_automation_enabled(automation_id, enabled)
 
     def list_history(self):
         return deepcopy(self.history)

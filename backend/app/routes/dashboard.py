@@ -13,6 +13,8 @@ def dashboard():
     environment = services.sensors.get_latest_environment_state()
     history = services.repository.list_control_history(limit=5)
     settings = services.repository.get_settings()
+    automation_status = services.automation_engine.get_engine_status()
+    recent_automation = services.automations.list_executions()[:5]
     return success_response({
         "sensors": {
             key: environment.get(key)
@@ -32,4 +34,10 @@ def dashboard():
         "recent_history": history,
         "recent_sensor_readings": services.sensors.get_sensor_history()[:5],
         "quick_devices": devices[:5],
+        "automation": {
+            "active_count": automation_status["active_rule_count"],
+            "engine_status": automation_status["status"],
+            "last_evaluation_at": automation_status.get("last_evaluation_at"),
+            "recent_executions": recent_automation,
+        },
     })

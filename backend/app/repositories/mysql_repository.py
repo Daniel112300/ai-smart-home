@@ -1,4 +1,5 @@
 import json
+from uuid import uuid4
 
 import mysql.connector
 
@@ -188,6 +189,22 @@ class MySqlRepository(BaseRepository):
                 (limit,),
             )
             return cursor.fetchall()
+
+    def get_latest_control_history(self, device_id, source=None):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            query = (
+                "SELECT control_history_id, device_id, action, previous_state, "
+                "new_state, source, result, error_code, message, created_at "
+                "FROM control_history WHERE device_id = %s"
+            )
+            params = [device_id]
+            if source:
+                query += " AND source = %s"
+                params.append(source)
+            query += " ORDER BY created_at DESC, control_history_id DESC LIMIT 1"
+            cursor.execute(query, params)
+            return cursor.fetchone()
 
     def list_registry_devices(self, filters):
         devices = self.list_devices()
@@ -799,28 +816,267 @@ class MySqlRepository(BaseRepository):
             connection.commit()
         return {"event_type": event_type, "severity": severity, "message": message}
 
-    def list_automations(self):
+    def list_automation_rules(self, filters=None):
+        filters = filters or {}
+        clauses, params = [], []
+        if "enabled" in filters:
+            clauses.append("enabled = %s")
+            params.append(filters["enabled"])
+        if filters.get("trigger_type"):
+            clauses.append("trigger_type = %s")
+            params.append(filters["trigger_type"])
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         with self.connection() as connection:
             cursor = connection.cursor(dictionary=True)
             cursor.execute(
-                "SELECT automation_id, name, trigger_text AS `trigger`, "
-                "condition_text AS `condition`, action_text AS `action`, "
-                "enabled, last_result FROM automation_rules ORDER BY automation_id"
+                "SELECT automation_id AS id, automation_id, rule_key, name, "
+                "description, enabled, trigger_type, conditions_json, actions_json, "
+                "condition_logic, cooldown_seconds, priority, timezone, start_time, "
+                "end_time, days_of_week_json, last_evaluated_at, last_triggered_at, "
+                "next_run_at, development_seed, created_at, updated_at "
+                f"FROM automation_rules{where} ORDER BY priority, automation_id",
+                params,
             )
-            return cursor.fetchall()
+            return [self._decode_automation_rule(item) for item in cursor.fetchall()]
 
-    def update_automation(self, automation_id, enabled):
+    def get_automation_rule(self, rule_id):
+        return next((
+            item for item in self.list_automation_rules() if item["id"] == rule_id
+        ), None)
+
+    def create_automation_rule(self, rule):
+        rule_key = rule.get("rule_key") or f"rule_{uuid4().hex[:12]}"
+        fields = (
+            "rule_key, name, description, enabled, trigger_text, condition_text, "
+            "action_text, last_result, trigger_type, conditions_json, actions_json, "
+            "condition_logic, cooldown_seconds, priority, timezone, start_time, "
+            "end_time, days_of_week_json, next_run_at, development_seed"
+        )
+        values = (
+            rule_key, rule["name"], rule["description"], rule["enabled"],
+            rule["trigger_type"], json.dumps(rule["conditions_json"], ensure_ascii=False),
+            json.dumps(rule["actions_json"], ensure_ascii=False), "尚未執行",
+            rule["trigger_type"], json.dumps(rule["conditions_json"], ensure_ascii=False),
+            json.dumps(rule["actions_json"], ensure_ascii=False), rule["condition_logic"],
+            rule["cooldown_seconds"], rule["priority"], rule["timezone"],
+            rule.get("start_time"), rule.get("end_time"),
+            json.dumps(rule["days_of_week_json"]), rule.get("next_run_at"),
+            rule["development_seed"],
+        )
         with self.connection() as connection:
             cursor = connection.cursor()
             cursor.execute(
-                "UPDATE automation_rules SET enabled = %s WHERE automation_id = %s",
-                (enabled, automation_id),
+                f"INSERT INTO automation_rules ({fields}) VALUES "
+                f"({','.join(['%s'] * len(values))})",
+                values,
+            )
+            rule_id = cursor.lastrowid
+            connection.commit()
+        return self.get_automation_rule(rule_id)
+
+    def update_automation_rule(self, rule_id, rule):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "UPDATE automation_rules SET rule_key=%s, name=%s, description=%s, "
+                "enabled=%s, trigger_type=%s, conditions_json=%s, actions_json=%s, "
+                "condition_logic=%s, cooldown_seconds=%s, priority=%s, timezone=%s, "
+                "start_time=%s, end_time=%s, days_of_week_json=%s, next_run_at=%s, "
+                "development_seed=%s, updated_at=UTC_TIMESTAMP(6) "
+                "WHERE automation_id=%s",
+                (
+                    rule.get("rule_key") or f"rule_{rule_id}", rule["name"],
+                    rule["description"], rule["enabled"], rule["trigger_type"],
+                    json.dumps(rule["conditions_json"], ensure_ascii=False),
+                    json.dumps(rule["actions_json"], ensure_ascii=False),
+                    rule["condition_logic"], rule["cooldown_seconds"], rule["priority"],
+                    rule["timezone"], rule.get("start_time"), rule.get("end_time"),
+                    json.dumps(rule["days_of_week_json"]), rule.get("next_run_at"),
+                    rule["development_seed"], rule_id,
+                ),
             )
             connection.commit()
-        return next(
-            (item for item in self.list_automations() if item["automation_id"] == automation_id),
-            None,
-        )
+        return self.get_automation_rule(rule_id)
+
+    def delete_automation_rule(self, rule_id):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "DELETE FROM automation_rules WHERE automation_id=%s "
+                "AND NOT EXISTS (SELECT 1 FROM automation_executions WHERE rule_id=%s)",
+                (rule_id, rule_id),
+            )
+            connection.commit()
+            return cursor.rowcount > 0
+
+    def set_automation_enabled(self, rule_id, enabled):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "UPDATE automation_rules SET enabled=%s, updated_at=UTC_TIMESTAMP(6) "
+                "WHERE automation_id=%s", (enabled, rule_id),
+            )
+            connection.commit()
+        return self.get_automation_rule(rule_id)
+
+    def touch_automation_evaluated(self, rule_id, timestamp):
+        return self._touch_automation(rule_id, "last_evaluated_at", timestamp)
+
+    def touch_automation_triggered(self, rule_id, timestamp):
+        return self._touch_automation(rule_id, "last_triggered_at", timestamp)
+
+    def _touch_automation(self, rule_id, field, timestamp):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                f"UPDATE automation_rules SET {field}=%s WHERE automation_id=%s",
+                (timestamp, rule_id),
+            )
+            connection.commit()
+        return self.get_automation_rule(rule_id)
+
+    def create_automation_execution(self, execution):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO automation_executions "
+                "(rule_id, trigger_type, trigger_source, status, condition_result, "
+                "context_json, started_at, completed_at, error_code, message) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    execution["rule_id"], execution["trigger_type"],
+                    execution["trigger_source"], execution["status"],
+                    json.dumps(execution.get("condition_result"), default=str),
+                    json.dumps(execution.get("context_json"), default=str, ensure_ascii=False),
+                    execution["started_at"], execution.get("completed_at"),
+                    execution.get("error_code"), execution["message"],
+                ),
+            )
+            execution_id = cursor.lastrowid
+            connection.commit()
+        return self._get_automation_execution(execution_id)
+
+    def complete_automation_execution(
+        self, execution_id, status, completed_at, error_code, message
+    ):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "UPDATE automation_executions SET status=%s, completed_at=%s, "
+                "error_code=%s, message=%s WHERE id=%s",
+                (status, completed_at, error_code, message, execution_id),
+            )
+            connection.commit()
+        return self._get_automation_execution(execution_id)
+
+    def create_automation_execution_action(self, action):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO automation_execution_actions "
+                "(execution_id, device_id, action, previous_state, requested_state, "
+                "result, error_code, message, control_history_id) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    action["execution_id"], action.get("device_id"), action["action"],
+                    action.get("previous_state"), action.get("requested_state"),
+                    action["result"], action.get("error_code"), action["message"],
+                    action.get("control_history_id"),
+                ),
+            )
+            action_id = cursor.lastrowid
+            connection.commit()
+            return {**action, "id": action_id}
+
+    def list_automation_executions(self, filters=None):
+        filters = filters or {}
+        clauses, params = [], []
+        for field in ("rule_id", "status", "trigger_type", "error_code"):
+            if filters.get(field) is not None:
+                clauses.append(f"e.{field}=%s")
+                params.append(filters[field])
+        if filters.get("device_id"):
+            clauses.append(
+                "EXISTS (SELECT 1 FROM automation_execution_actions a "
+                "WHERE a.execution_id=e.id AND a.device_id=%s)"
+            )
+            params.append(filters["device_id"])
+        if filters.get("start"):
+            clauses.append("e.started_at >= %s")
+            params.append(filters["start"])
+        if filters.get("end"):
+            clauses.append("e.started_at <= %s")
+            params.append(filters["end"])
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT e.*, r.name AS rule_name FROM automation_executions e "
+                f"JOIN automation_rules r ON r.automation_id=e.rule_id{where} "
+                "ORDER BY e.started_at DESC, e.id DESC LIMIT 500",
+                params,
+            )
+            return [self._decode_execution(item) for item in cursor.fetchall()]
+
+    def _get_automation_execution(self, execution_id):
+        items = self.list_automation_executions()
+        return next((item for item in items if item["id"] == execution_id), None)
+
+    def count_running_automation_executions(self):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "SELECT COUNT(*) FROM automation_executions WHERE status='running'"
+            )
+            return cursor.fetchone()[0]
+
+    def update_automation_engine_status(self, updates):
+        current = self.get_automation_engine_status() or {}
+        merged = {**current, **{key: value for key, value in updates.items() if value is not None}}
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "UPDATE automation_engine_status SET scheduler_status=%s, "
+                "last_evaluation_at=%s, last_successful_run_at=%s, "
+                "last_failed_run_at=%s, last_error_code=%s WHERE singleton_id=1",
+                (
+                    merged.get("scheduler_status", "not_started"),
+                    merged.get("last_evaluation_at"), merged.get("last_successful_run_at"),
+                    merged.get("last_failed_run_at"), merged.get("last_error_code"),
+                ),
+            )
+            connection.commit()
+        return self.get_automation_engine_status()
+
+    def get_automation_engine_status(self):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT scheduler_status, last_evaluation_at, last_successful_run_at, "
+                "last_failed_run_at, last_error_code, updated_at "
+                "FROM automation_engine_status WHERE singleton_id=1"
+            )
+            return cursor.fetchone()
+
+    @staticmethod
+    def _decode_automation_rule(item):
+        for field in ("conditions_json", "actions_json", "days_of_week_json"):
+            if isinstance(item.get(field), str):
+                item[field] = json.loads(item[field])
+        return item
+
+    @staticmethod
+    def _decode_execution(item):
+        for field in ("condition_result", "context_json"):
+            if isinstance(item.get(field), str):
+                item[field] = json.loads(item[field])
+        return item
+
+    def list_automations(self):
+        return self.list_automation_rules()
+
+    def update_automation(self, automation_id, enabled):
+        return self.set_automation_enabled(automation_id, enabled)
 
     def list_history(self):
         return self.list_control_history()

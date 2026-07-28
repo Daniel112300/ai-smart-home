@@ -44,4 +44,19 @@ class AppConfig:
     SENSOR_OFFLINE_AFTER_SECONDS = int(os.getenv("SENSOR_OFFLINE_AFTER_SECONDS", "180"))
     SENSOR_INGEST_SHARED_SECRET = os.getenv("SENSOR_INGEST_SHARED_SECRET", "")
     APP_ENV = os.getenv("APP_ENV", "development")
+    AUTOMATION_ENGINE_ENABLED = (
+        os.getenv("AUTOMATION_ENGINE_ENABLED", "true").lower() == "true"
+    )
+    AUTOMATION_EVALUATION_INTERVAL_SECONDS = int(
+        os.getenv("AUTOMATION_EVALUATION_INTERVAL_SECONDS", "15")
+    )
+    AUTOMATION_SCHEDULE_INTERVAL_SECONDS = int(
+        os.getenv("AUTOMATION_SCHEDULE_INTERVAL_SECONDS", "60")
+    )
+    AUTOMATION_DEFAULT_COOLDOWN_SECONDS = int(
+        os.getenv("AUTOMATION_DEFAULT_COOLDOWN_SECONDS", "300")
+    )
+    AUTOMATION_MAX_ACTIONS_PER_RULE = int(
+        os.getenv("AUTOMATION_MAX_ACTIONS_PER_RULE", "10")
+    )
     CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")

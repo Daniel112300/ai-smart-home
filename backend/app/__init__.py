@@ -1,3 +1,5 @@
+import os
+
 from flask import Flask
 from flask_cors import CORS
 
@@ -16,6 +18,15 @@ def create_app(test_config=None):
     CORS(app, resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}})
     app.extensions["services"] = ServiceContainer(app.config)
     register_blueprints(app)
+    should_start_scheduler = (
+        not app.config.get("TESTING", False)
+        and (
+            not app.config["DEBUG"]
+            or os.environ.get("WERKZEUG_RUN_MAIN") == "true"
+        )
+    )
+    if should_start_scheduler:
+        app.extensions["services"].automation_scheduler.start()
 
     @app.errorhandler(404)
     def not_found(_error):
