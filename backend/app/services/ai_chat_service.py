@@ -41,7 +41,7 @@ control_device 與 create_automation 只可建立待確認 Action，不得自行
             f"Decision Context：{json.dumps(context, ensure_ascii=False, default=str)}"
         )
         provider, provider_name = self._active_provider()
-        result, used_fallback = self._generate(provider, prompt)
+        result, used_fallback = self._generate(provider, prompt, context)
         if used_fallback:
             provider = self.mock_provider
             provider_name = "mock_fallback"
@@ -143,18 +143,20 @@ control_device 與 create_automation 只可建立待確認 Action，不得自行
         )
         return {"action": action, "assistant_message": message}
 
-    def _generate(self, provider, prompt):
+    def _generate(self, provider, prompt, context):
         try:
-            return provider.generate_response(
-                self.SYSTEM_INSTRUCTIONS, prompt,
-                self.tool_registry.openai_tools(),
-            ), False
+            arguments = (
+                self.SYSTEM_INSTRUCTIONS, prompt, self.tool_registry.openai_tools()
+            )
+            if provider is self.mock_provider:
+                return provider.generate_response(*arguments, context=context), False
+            return provider.generate_response(*arguments), False
         except AIProviderError:
             if not self.fallback_to_mock or provider is self.mock_provider:
                 raise
             return self.mock_provider.generate_response(
                 self.SYSTEM_INSTRUCTIONS, prompt,
-                self.tool_registry.openai_tools(),
+                self.tool_registry.openai_tools(), context=context,
             ), True
 
     def _active_provider(self):

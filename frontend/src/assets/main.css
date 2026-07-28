@@ -1057,6 +1057,16 @@ th {
     border-bottom: 1px solid rgb(148 163 184 / 25%);
 }
 
+.pending-action-card {
+    border: 2px solid #e5b94b;
+    background: linear-gradient(135deg, #fff9e8, #eef6ff);
+    box-shadow: 0 8px 24px rgb(45 88 145 / 12%);
+}
+
+.pending-action-card .eyebrow {
+    color: #8a6100;
+}
+
 @media (max-width: 800px) {
     .decision-workspace {
         grid-template-columns: 1fr;

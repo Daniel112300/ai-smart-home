@@ -27,6 +27,33 @@ const autonomousEvents = ref([]);
 let mediaRecorder;
 let audioChunks = [];
 
+async function submitVoice(audio) {
+    microphoneStatus.value = "processing";
+    const form = new FormData();
+    form.append("audio", audio, "voice.webm");
+    if (sessionId.value) form.append("session_id", sessionId.value);
+    const response = await smartHomeService.voiceAgent(form);
+    lastTranscript.value = response.data.transcript;
+    messages.value.push(
+        { role: "user", content: response.data.transcript },
+        { role: "assistant", content: response.data.assistant_message },
+    );
+    pendingActions.value.push(...response.data.pending_actions);
+    sessionId.value = response.data.session_id;
+    microphoneStatus.value = "idle";
+    await scrollBottom();
+}
+
+async function runMockVoice() {
+    recording.value = true;
+    microphoneStatus.value = "recording";
+    try {
+        await submitVoice(new Blob(["mock-audio"], { type: "audio/webm" }));
+    } finally {
+        recording.value = false;
+    }
+}
+
 async function refreshSessions() {
     const response = await smartHomeService.aiSessions();
     sessions.value = response.data;
@@ -108,6 +135,15 @@ async function toggleRecording() {
         mediaRecorder?.stop();
         return;
     }
+    if (providers.value.speech?.status === "Mock") {
+        try {
+            await runMockVoice();
+        } catch (requestError) {
+            error.value = requestError.message;
+            microphoneStatus.value = "error";
+        }
+        return;
+    }
     try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         audioChunks = [];
@@ -115,22 +151,10 @@ async function toggleRecording() {
         mediaRecorder.ondataavailable = (event) => audioChunks.push(event.data);
         mediaRecorder.onstop = async () => {
             recording.value = false;
-            microphoneStatus.value = "processing";
             stream.getTracks().forEach((track) => track.stop());
             const audio = new Blob(audioChunks, { type: "audio/webm" });
-            const form = new FormData();
-            form.append("audio", audio, "voice.webm");
-            if (sessionId.value) form.append("session_id", sessionId.value);
             try {
-                const response = await smartHomeService.voiceAgent(form);
-                lastTranscript.value = response.data.transcript;
-                messages.value.push(
-                    { role: "user", content: response.data.transcript },
-                    { role: "assistant", content: response.data.assistant_message },
-                );
-                pendingActions.value.push(...response.data.pending_actions);
-                sessionId.value = response.data.session_id;
-                microphoneStatus.value = "idle";
+                await submitVoice(audio);
             } catch (requestError) {
                 error.value = requestError.message;
                 microphoneStatus.value = "error";
@@ -229,7 +253,11 @@ onMounted(async () => {
                 </article>
             </div>
 
-            <article v-for="action in pendingActions" :key="action.action_id" class="panel">
+            <article
+                v-for="action in pendingActions"
+                :key="action.action_id"
+                class="panel pending-action-card"
+            >
                 <p class="eyebrow">需要確認</p>
                 <strong>{{ action.tool_name }}</strong>
                 <pre>{{ JSON.stringify(action.arguments, null, 2) }}</pre>

@@ -1,5 +1,4 @@
 import hashlib
-import json
 from datetime import datetime, timezone
 
 
@@ -35,6 +34,7 @@ class AutonomousEventDetector:
 
     @staticmethod
     def _key(event_type, data):
-        bucket = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M")
-        raw = json.dumps([event_type, data, bucket], sort_keys=True)
+        # A continuously active condition is one timeline event per day.
+        bucket = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        raw = f"{event_type}:{bucket}"
         return hashlib.sha256(raw.encode()).hexdigest()
