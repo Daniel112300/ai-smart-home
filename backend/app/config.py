@@ -26,4 +26,5 @@ class AppConfig:
         os.getenv("ESP32_ALLOW_SIMULATION_WHEN_OFFLINE", "true").lower() == "true"
     )
     APP_TIMEZONE = os.getenv("APP_TIMEZONE", "Asia/Taipei")
+    ESP_CLAW_MODE = os.getenv("ESP_CLAW_MODE", "mock")
     CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")

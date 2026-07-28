@@ -121,6 +121,19 @@ npm run dev
 - Authentication 與 Notifications 為【待確認】。
 - 不包含實際 GPIO、IR Raw Code、雲端部署或正式登入。
 
+## Device Registry 與新增設備
+
+Web MVP 現在提供 Device Registry、Capability、Port Registry 與五步驟新增設備 Wizard。新增設備使用獨立 Dynamic Device Channel：
+
+```text
+Vue → Flask → DeviceProvisioningService → Port Registry
+→ MockEspClawClient → Connection Test → Device Registry
+```
+
+`ESP_CLAW_MODE=mock` 只會建立模擬 `skill_reference` 與測試結果，不會產生 Lua、修改 ESP32 Firmware 或連接真實 ESP-Claw。通過測試並啟用後，Device 才會轉為 `active`，日常控制改走既有 Fixed Control Channel，不再呼叫 ESP-Claw。
+
+一般使用者只選擇 PORT A、PORT B、PORT C 或 PORT D。Migration 005 內的 GPIO 是開發示例 mapping，均標記 `requires_hardware_confirmation`；保留 GPIO 清單與實際板端腳位必須由 Hardware Developer 依最終 ESP32-S3 板子確認。
+
 ## 時間與敏感設定
 
 - MySQL 8 與 API Timestamp 使用 UTC ISO 8601。

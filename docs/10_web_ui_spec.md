@@ -243,3 +243,14 @@ Web UI 不得使用未列於 `07_api_spec.md` 的 Path；API Contract 變更須�
 - History Export。
 - Settings 可修改範圍。
 - App 與 Web 的 UI 共用策略。
+## Device Provisioning Wizard 實作同步
+
+Device Page 提供五步驟 Wizard：
+
+1. 選擇 Device Type。
+2. 選擇一個或多個 Capability。
+3. 選擇相容且 `available` 的 PORT A–D；不顯示 GPIO。
+4. 輸入名稱、位置、圖示／類型圖與備註。
+5. 顯示 Port 驗證、Mock Skill reference、模擬測試與 Registry 啟用進度。
+
+畫面固定標示「目前使用模擬 ESP-Claw 測試」。失敗時顯示 Backend 原因，支援重新測試、返回修改 Port與取消新增；成功後立即重新載入 Device Registry。只有 `active` Device 的 Fixed Control Action 可操作，日常控制仍使用 `/api/v1/devices/{device_id}/actions`。

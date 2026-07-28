@@ -26,14 +26,19 @@ const text = computed(() => {
         unknown: "Unknown",
         not_connected: "Not Connected",
         development_host: "Development",
+        active: "Active",
+        draft: "Draft",
+        testing: "Testing",
+        failed: "Failed",
+        disabled: "Disabled",
     };
     return labels[props.value] || props.value;
 });
 
 const tone = computed(() => {
-    if (["online", "on", "auto", "success", true].includes(props.value)) return "positive";
-    if (["offline", "error", false].includes(props.value)) return "negative";
-    if (["warning", "mock", "development_host"].includes(props.value)) return "warning";
+    if (["online", "on", "auto", "success", "active", true].includes(props.value)) return "positive";
+    if (["offline", "error", "failed", "disabled", false].includes(props.value)) return "negative";
+    if (["warning", "mock", "development_host", "draft", "testing"].includes(props.value)) return "warning";
     if (["unknown", "not_connected"].includes(props.value)) return "neutral";
     return "neutral";
 });

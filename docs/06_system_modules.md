@@ -130,3 +130,14 @@ Future Module 不得繞過 Single Backend Entry、雙通道與硬體安全原則
 - Hardware Interface 的 Timeout、Retry 與 Idempotency 規則。
 - OpenAI API 模型、資料邊界與失敗策略。
 - Future Module 的優先順序。
+## Device Registry、Port Registry 與 Provisioning 模組
+
+| 模組 | 責任 | 邊界 |
+|---|---|---|
+| Device Registry | 保存 Device Key、Capability、Adapter、Provisioning 與 Fixed Control 狀態；提供 AI／Automation 查詢介面 | 不解析 GPIO、不建立 Skill |
+| Port Registry | 管理 Logical Port、Interface、Capability 相容性、GPIO mapping 與占用狀態 | UI 不直接取得或提交 GPIO |
+| PortValidationService | 驗證 Port 狀態、Device Type、Capability、GPIO 衝突與保留 GPIO | 不執行硬體控制 |
+| DeviceProvisioningService | 協調 draft、Port 保留、Mock 測試、啟用、失敗與取消 transaction | 不承擔 Active Device 日常控制 |
+| EspClawClient | 定義建立、測試、移除 Skill 與狀態查詢介面 | 本階段只有 MockEspClawClient，未連接真實 ESP-Claw |
+
+Fixed Control Channel 與 Dynamic Device Channel 保持分離。只有 `provisioning_status = active` 且 `enabled = true` 的 Device 可交由 DeviceControlService；DeviceControlService 不呼叫 EspClawClient。

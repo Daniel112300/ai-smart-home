@@ -10,9 +10,10 @@ class DeviceControlService:
         "allow_simulation_when_offline",
     }
 
-    def __init__(self, repository, adapter_resolver):
+    def __init__(self, repository, adapter_resolver, device_registry=None):
         self.repository = repository
         self.adapter_resolver = adapter_resolver
+        self.device_registry = device_registry
 
     def list_devices(self):
         return [
@@ -28,6 +29,18 @@ class DeviceControlService:
         device = self.repository.get_device(device_id)
         if not device:
             return None, {"code": "DEVICE_NOT_FOUND", "message": "找不到指定 Device。"}
+        if device.get("provisioning_status", "active") != "active":
+            self._record_failure(
+                device,
+                action,
+                source,
+                "DEVICE_NOT_ACTIVE",
+                "Device 尚未完成註冊，無法進入固定控制通道。",
+            )
+            return None, {
+                "code": "DEVICE_NOT_ACTIVE",
+                "message": "Device 尚未完成註冊，無法進入固定控制通道。",
+            }
         if not device["enabled"]:
             self._record_failure(
                 device,
@@ -160,6 +173,11 @@ class DeviceControlService:
         device = self.repository.get_device(device_id)
         if not device:
             return None, {"code": "DEVICE_NOT_FOUND", "message": "找不到指定 Device。"}
+        if device.get("provisioning_status", "active") != "active":
+            return None, {
+                "code": "DEVICE_NOT_ACTIVE",
+                "message": "Device 尚未完成註冊，無法變更固定控制狀態。",
+            }
         adapter = self.adapter_resolver.resolve(device)
         controller_status = self.adapter_resolver.status(device).get("status", "unknown")
         action = "enable" if enabled else "disable"

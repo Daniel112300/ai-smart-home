@@ -4,6 +4,27 @@ import apiClient from "../api/client";
 export const smartHomeService = {
     dashboard: () => apiClient.get("/dashboard"),
     devices: () => apiClient.get("/devices"),
+    deviceRegistry: (params = {}) => apiClient.get("/device-registry", { params }),
+    ports: (params = {}) => apiClient.get("/ports", { params }),
+    createDeviceDraft: (payload) => apiClient.post("/device-provisioning/drafts", payload),
+    testProvisionedDevice: (deviceId, options = {}) => apiClient.post(
+        `/device-provisioning/${deviceId}/test`,
+        options,
+    ),
+    activateProvisionedDevice: (deviceId) => apiClient.post(
+        `/device-provisioning/${deviceId}/activate`,
+        {},
+    ),
+    cancelProvisioning: (deviceId) => apiClient.post(
+        `/device-provisioning/${deviceId}/cancel`,
+        {},
+    ),
+    provisioningProgress: (deviceId) => apiClient.get(
+        `/device-provisioning/${deviceId}`,
+    ),
+    provisioningHistory: (deviceId) => apiClient.get(
+        `/device-provisioning/${deviceId}/history`,
+    ),
     deviceAction: (deviceId, action, source) => apiClient.post(`/devices/${deviceId}/actions`, {
         action,
         source,

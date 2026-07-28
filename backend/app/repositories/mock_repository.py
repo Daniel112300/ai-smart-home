@@ -37,6 +37,47 @@ class MockRepository(BaseRepository):
             ),
             self._device("relay_device", "Relay Device", "relay", "設備區", False, ["turn_on", "turn_off"]),
         ]
+        for index, device in enumerate(self.devices, start=1):
+            device.update({
+                "id": index,
+                "device_key": device["device_id"],
+                "category": (
+                    "infrared" if device["device_type"] == "ir_device" else "actuator"
+                ),
+                "connection_type": "wired",
+                "assigned_port_id": None,
+                "port_key": None,
+                "provisioning_source": "built_in",
+                "provisioning_status": "active",
+                "metadata": {},
+                "provisioning_error_code": None,
+                "provisioning_error_message": None,
+                "skill_reference": None,
+                "test_passed": True,
+                "current_state": device["status"],
+            })
+            semantic = {
+                "light": ["switch"],
+                "relay": ["switch"],
+                "fan": ["switch", "fan_speed"],
+                "ir_device": ["switch", "infrared_ac"],
+            }.get(device["device_type"], [])
+            device["capabilities"] = list(dict.fromkeys(device["capabilities"] + semantic))
+        self.ports = [
+            self._port(1, "PORT_A", "PORT A", "gpio", 4, None,
+                       ["relay_light", "relay", "fan", "other"],
+                       ["switch", "dimmer", "fan_speed"], "digital_output"),
+            self._port(2, "PORT_B", "PORT B", "gpio", 5, None,
+                       ["relay_light", "relay", "fan", "other"],
+                       ["switch", "dimmer", "fan_speed"], "pwm"),
+            self._port(3, "PORT_C", "PORT C", "i2c", 8, 9,
+                       ["sensor", "temperature_humidity_sensor", "other"],
+                       ["temperature_sensor", "humidity_sensor", "presence_sensor"],
+                       "sensor_bus"),
+            self._port(4, "PORT_D", "PORT D", "rmt", 10, None,
+                       ["ir_device", "other"], ["switch", "infrared_ac"], "infrared"),
+        ]
+        self.provisioning_history = []
         self.sensor_readings = [
             {"metric": "temperature", "value": 27.2, "unit": "°C", "recorded_at": utc_now()},
             {"metric": "humidity", "value": 63, "unit": "%", "recorded_at": utc_now()},
@@ -104,6 +145,31 @@ class MockRepository(BaseRepository):
             "action": action,
             "enabled": enabled,
             "last_result": "尚未執行",
+        }
+
+    def _port(
+        self, port_id, port_key, display_name, interface, gpio, secondary_gpio,
+        device_types, capabilities, electrical_mode,
+    ):
+        return {
+            "id": port_id,
+            "port_key": port_key,
+            "display_name": display_name,
+            "controller_id": "esp32_s3_primary",
+            "physical_interface": interface,
+            "gpio_number": gpio,
+            "secondary_gpio_number": secondary_gpio,
+            "supported_device_types": device_types,
+            "supported_capabilities": capabilities,
+            "electrical_mode": electrical_mode,
+            "status": "available",
+            "assigned_device_id": None,
+            "metadata": {
+                "development_mapping": True,
+                "requires_hardware_confirmation": True,
+            },
+            "created_at": utc_now(),
+            "updated_at": utc_now(),
         }
 
     def _history(self, history_type, message, device_id, status):
@@ -191,6 +257,267 @@ class MockRepository(BaseRepository):
             if entry["history_type"] == "device_control"
         ]
         return deepcopy(controls[:limit])
+
+    def list_registry_devices(self, filters):
+        status = filters.get("status")
+        device_type = filters.get("type")
+        capability = filters.get("capability")
+        search = (filters.get("search") or "").lower()
+        return deepcopy([
+            device for device in self.devices
+            if (not status or device["provisioning_status"] == status)
+            and (not device_type or device["device_type"] == device_type)
+            and (not capability or capability in device["capabilities"])
+            and (
+                not search
+                or search in device["name"].lower()
+                or search in device["device_key"].lower()
+            )
+        ])
+
+    def get_registry_device(self, device_id):
+        return self.get_device(device_id)
+
+    def list_ports(self, filters=None):
+        filters = filters or {}
+        return deepcopy([
+            port for port in self.ports
+            if (not filters.get("status") or port["status"] == filters["status"])
+            and (
+                not filters.get("device_type")
+                or filters["device_type"] in port["supported_device_types"]
+            )
+            and (
+                not filters.get("capability")
+                or filters["capability"] in port["supported_capabilities"]
+            )
+        ])
+
+    def get_port(self, port_key):
+        return next(
+            (deepcopy(port) for port in self.ports if port["port_key"] == port_key),
+            None,
+        )
+
+    def find_gpio_conflict(self, port, device_id=None):
+        target = {
+            value for value in (port.get("gpio_number"), port.get("secondary_gpio_number"))
+            if value is not None
+        }
+        return next(
+            (
+                deepcopy(item) for item in self.ports
+                if item["port_key"] != port["port_key"]
+                and item["status"] in {"reserved", "testing", "assigned"}
+                and target.intersection({
+                    value for value in (
+                        item.get("gpio_number"),
+                        item.get("secondary_gpio_number"),
+                    )
+                    if value is not None
+                })
+            ),
+            None,
+        )
+
+    def list_device_ports(self, device_id):
+        return deepcopy([
+            port for port in self.ports if port["assigned_device_id"] == device_id
+        ])
+
+    def create_provisioning_draft(self, draft):
+        devices_snapshot = deepcopy(self.devices)
+        ports_snapshot = deepcopy(self.ports)
+        history_snapshot = deepcopy(self.provisioning_history)
+        try:
+            if any(device["device_key"] == draft["device_key"] for device in self.devices):
+                raise ValueError("Device Key 已存在。")
+            port = next(item for item in self.ports if item["port_key"] == draft["port_key"])
+            if port["status"] != "available":
+                raise ValueError("Port 已被其他 provisioning 使用。")
+            device_id = draft["device_key"]
+            capabilities = list(draft["capabilities"])
+            if "switch" in capabilities:
+                capabilities += ["turn_on", "turn_off"]
+            device = self._device(
+                device_id,
+                draft["name"],
+                draft["device_type"],
+                draft.get("metadata", {}).get("location", "未設定"),
+                False,
+                list(dict.fromkeys(capabilities)),
+            )
+            device.update({
+                "id": max(item["id"] for item in self.devices) + 1,
+                "device_key": device_id,
+                "category": draft.get("category", "other"),
+                "connection_type": draft["connection_type"],
+                "assigned_port_id": port["id"],
+                "port_key": port["port_key"],
+                "provisioning_source": draft["provisioning_source"],
+                "provisioning_status": "draft",
+                "metadata": deepcopy(draft.get("metadata", {})),
+                "provisioning_error_code": None,
+                "provisioning_error_message": None,
+                "skill_reference": None,
+                "test_passed": False,
+                "current_state": "off",
+                "enabled": False,
+                "connection_status": "unknown",
+            })
+            self.devices.append(device)
+            port.update({
+                "status": "reserved",
+                "assigned_device_id": device_id,
+                "updated_at": utc_now(),
+            })
+            self.add_provisioning_history(
+                device_id, port["id"], "draft_created", "success", draft,
+                {"port_status": "reserved"}, None, "Device draft 已建立。",
+            )
+            self.add_provisioning_history(
+                device_id, port["id"], "port_reserved", "success",
+                {"port_key": port["port_key"]}, {"status": "reserved"}, None,
+                "Port 已暫時保留。",
+            )
+            return deepcopy(device)
+        except Exception:
+            self.devices = devices_snapshot
+            self.ports = ports_snapshot
+            self.provisioning_history = history_snapshot
+            raise
+
+    def begin_provisioning_test(self, device_id, request):
+        device = self._mutable_device(device_id)
+        port = self._mutable_port(device["assigned_port_id"])
+        device.update({
+            "provisioning_status": "testing",
+            "provisioning_error_code": None,
+            "provisioning_error_message": None,
+        })
+        port.update({"status": "testing", "assigned_device_id": device_id})
+        self.add_provisioning_history(
+            device_id, port["id"], "port_validated", "success", request,
+            {"status": "testing"}, None, "Port 驗證成功。",
+        )
+
+    def reassign_provisioning_port(self, device_id, port_key):
+        device = self._mutable_device(device_id)
+        old_port = self._mutable_port(device["assigned_port_id"])
+        new_port = next(item for item in self.ports if item["port_key"] == port_key)
+        old_port.update({"status": "available", "assigned_device_id": None})
+        new_port.update({"status": "reserved", "assigned_device_id": device_id})
+        device.update({"assigned_port_id": new_port["id"], "port_key": port_key})
+        self.add_provisioning_history(
+            device_id, new_port["id"], "port_reserved", "success",
+            {"port_key": port_key}, {"status": "reserved"}, None,
+            "已更新並保留新的 Port。",
+        )
+        return deepcopy(device)
+
+    def complete_provisioning_test(self, device_id, skill_reference, response):
+        device = self._mutable_device(device_id)
+        device.update({
+            "skill_reference": skill_reference,
+            "test_passed": True,
+            "provisioning_status": "testing",
+            "updated_at": utc_now(),
+        })
+        return deepcopy(device)
+
+    def activate_provisioned_device(self, device_id):
+        device = self._mutable_device(device_id)
+        port = self._mutable_port(device["assigned_port_id"])
+        if not device["test_passed"]:
+            raise ValueError("Device 尚未通過測試。")
+        device.update({
+            "provisioning_status": "active",
+            "enabled": True,
+            "connection_status": "online",
+            "updated_at": utc_now(),
+        })
+        port.update({
+            "status": "assigned",
+            "assigned_device_id": device_id,
+            "updated_at": utc_now(),
+        })
+        self.add_provisioning_history(
+            device_id, port["id"], "registry_activated", "success", None,
+            {"status": "active"}, None, "Device 已加入 Fixed Control Channel。",
+        )
+        return deepcopy(device)
+
+    def fail_provisioning(self, device_id, error_code, message):
+        device = self._mutable_device(device_id)
+        port = self._mutable_port(device["assigned_port_id"])
+        device.update({
+            "provisioning_status": "failed",
+            "enabled": False,
+            "test_passed": False,
+            "provisioning_error_code": error_code,
+            "provisioning_error_message": message,
+            "updated_at": utc_now(),
+        })
+        port.update({
+            "status": "available",
+            "assigned_device_id": None,
+            "updated_at": utc_now(),
+        })
+        self.add_provisioning_history(
+            device_id, port["id"], "failed", "failed", None, None,
+            error_code, message,
+        )
+        return deepcopy(device)
+
+    def cancel_provisioning(self, device_id):
+        device = self._mutable_device(device_id)
+        port = self._mutable_port(device["assigned_port_id"])
+        device.update({
+            "provisioning_status": "disabled",
+            "enabled": False,
+            "updated_at": utc_now(),
+        })
+        port.update({
+            "status": "available",
+            "assigned_device_id": None,
+            "updated_at": utc_now(),
+        })
+        self.add_provisioning_history(
+            device_id, port["id"], "cancelled", "success", None, None,
+            None, "Device provisioning 已取消。",
+        )
+        return deepcopy(device)
+
+    def add_provisioning_history(
+        self, device_id, port_id, step, status, request, response,
+        error_code, message,
+    ):
+        entry = {
+            "id": len(self.provisioning_history) + 1,
+            "device_id": device_id,
+            "port_id": port_id,
+            "step": step,
+            "status": status,
+            "request": deepcopy(request),
+            "response": deepcopy(response),
+            "error_code": error_code,
+            "message": message,
+            "created_at": utc_now(),
+        }
+        self.provisioning_history.append(entry)
+        return deepcopy(entry)
+
+    def list_provisioning_history(self, device_id):
+        return deepcopy([
+            item for item in self.provisioning_history
+            if item["device_id"] == device_id
+        ])
+
+    def _mutable_device(self, device_id):
+        return next(item for item in self.devices if item["device_id"] == device_id)
+
+    def _mutable_port(self, port_id):
+        return next(item for item in self.ports if item["id"] == port_id)
 
     def list_sensor_readings(self):
         return deepcopy(self.sensor_readings)

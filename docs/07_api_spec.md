@@ -295,3 +295,18 @@ AI 產生的硬體 Task 仍須通過 Device、Action、授權與安全驗證；A
 - API Rate Limit。
 - Settings 可修改欄位。
 - Hardware Interface 的非同步通知方式。
+## Device Registry 與 Provisioning API
+
+| Method | Path | 說明 |
+|---|---|---|
+| GET | `/api/v1/ports` | 查詢 Logical Port；支援 `status`、`device_type`、`capability` |
+| GET | `/api/v1/ports/{port_key}` | 查詢單一 Logical Port |
+| GET | `/api/v1/device-registry` | 查詢 Registry；支援 `status`、`type`、`capability`、`search` |
+| POST | `/api/v1/device-provisioning/drafts` | 建立 draft 並保留 Port |
+| POST | `/api/v1/device-provisioning/{device_id}/test` | 使用 MockEspClawClient 建立 reference 並模擬測試 |
+| POST | `/api/v1/device-provisioning/{device_id}/activate` | 將通過測試的 Device 標記 active |
+| POST | `/api/v1/device-provisioning/{device_id}/cancel` | 取消新增並釋放 Port |
+| GET | `/api/v1/device-provisioning/{device_id}` | 查詢新增進度 |
+| GET | `/api/v1/device-provisioning/{device_id}/history` | 查詢新增紀錄 |
+
+新增設備錯誤包含 `PORT_NOT_FOUND`、`PORT_NOT_AVAILABLE`、`PORT_NOT_COMPATIBLE`、`GPIO_CONFLICT`、`RESERVED_GPIO`、`INVALID_DEVICE_TYPE`、`INVALID_CAPABILITY`、`DEVICE_NOT_IN_DRAFT`、`DEVICE_TEST_FAILED`、`ESP_CLAW_UNAVAILABLE` 與 `PROVISIONING_CONFLICT`。Response 延續既有統一格式；Timestamp 使用 UTC ISO 8601。

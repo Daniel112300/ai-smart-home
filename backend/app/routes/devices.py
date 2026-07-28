@@ -23,7 +23,8 @@ def get_device(device_id):
 def get_controller_status(device_id):
     result, error = current_app.extensions["services"].devices.controller_status(device_id)
     if error:
-        return error_response(error["message"], error["code"], 404)
+        status = 409 if error["code"] == "DEVICE_NOT_ACTIVE" else 404
+        return error_response(error["message"], error["code"], status)
     return success_response(result)
 
 
@@ -38,7 +39,8 @@ def update_device(device_id):
         body.get("source", "device_page"),
     )
     if error:
-        return error_response(error["message"], error["code"], 404)
+        status = 409 if error["code"] == "DEVICE_NOT_ACTIVE" else 404
+        return error_response(error["message"], error["code"], status)
     return success_response(result, "Device 設定已更新。")
 
 
@@ -60,7 +62,8 @@ def _set_enabled(device_id, enabled):
         body.get("source", "device_page"),
     )
     if error:
-        return error_response(error["message"], error["code"], 404)
+        status = 409 if error["code"] == "DEVICE_NOT_ACTIVE" else 404
+        return error_response(error["message"], error["code"], status)
     message = "Device 啟用成功。" if enabled else "Device 停用成功。"
     return success_response(result, message)
 
@@ -84,6 +87,7 @@ def execute_action(device_id):
             "DEVICE_CONTROLLER_OFFLINE": 503,
             "DEVICE_CONTROLLER_TIMEOUT": 504,
             "DEVICE_CONTROLLER_ERROR": 502,
+            "DEVICE_NOT_ACTIVE": 409,
         }
         status = statuses.get(error["code"], 422)
         return error_response(error["message"], error["code"], status)
