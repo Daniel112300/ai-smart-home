@@ -254,3 +254,10 @@ Device Page 提供五步驟 Wizard：
 5. 顯示 Port 驗證、Mock Skill reference、模擬測試與 Registry 啟用進度。
 
 畫面固定標示「目前使用模擬 ESP-Claw 測試」。失敗時顯示 Backend 原因，支援重新測試、返回修改 Port與取消新增；成功後立即重新載入 Device Registry。只有 `active` Device 的 Fixed Control Action 可操作，日常控制仍使用 `/api/v1/devices/{device_id}/actions`。
+## 即時環境狀態與 Sensor History
+
+Dashboard 使用 `/api/v1/environment/latest`，集中顯示 Temperature、Humidity、Presence、Last Updated、Health 與 Mock／ESP32 Source。更新間隔由 `VITE_SENSOR_REFRESH_INTERVAL_MS` 控制；離開 Page 時停止 Timer，前一次 Request 未完成時不重送，並提供手動 Refresh。
+
+History 的 Sensor 模式支援 Sensor Key、Capability、Quality、Source、Controller 與日期範圍，時間統一轉為 Asia/Taipei。System Status 顯示 Sensor Hub Mode、Controller Status、Last Seen、Response Time、Firmware、RSSI、Free Heap、Sensor／Stale／Invalid 數量。
+
+無資料顯示「尚未收到感測資料」；Mock 模式固定標示 Mock Sensor Data，不得呈現為真實 ESP32 Online。

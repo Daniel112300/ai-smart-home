@@ -584,13 +584,220 @@ class MySqlRepository(BaseRepository):
             return rows
 
     def list_sensor_readings(self):
+        return self.list_sensor_telemetry(limit=100)
+
+    def persist_sensor_readings(self, readings):
+        inserted = []
+        duplicates = []
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            try:
+                for reading in readings:
+                    cursor.execute(
+                        "SELECT sensor_reading_id FROM sensor_readings "
+                        "WHERE idempotency_key = %s",
+                        (reading["idempotency_key"],),
+                    )
+                    if cursor.fetchone():
+                        duplicates.append(reading["sensor_key"])
+                        continue
+                    legacy_value = (
+                        reading["value_numeric"]
+                        if reading["value_numeric"] is not None
+                        else 1 if reading["value_boolean"] else 0
+                    )
+                    cursor.execute(
+                        "INSERT INTO sensor_readings "
+                        "(device_id, sensor_key, capability_key, metric, value, "
+                        "value_numeric, value_boolean, value_text, unit, quality, "
+                        "controller_id, source, recorded_at, measured_at, received_at, "
+                        "raw_payload_json, idempotency_key) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
+                        "%s, %s, UTC_TIMESTAMP(6), %s, %s)",
+                        (
+                            reading["device_id"],
+                            reading["sensor_key"],
+                            reading["capability_key"],
+                            reading["metric"],
+                            legacy_value,
+                            reading["value_numeric"],
+                            reading["value_boolean"],
+                            reading["value_text"],
+                            reading["unit"],
+                            reading["quality"],
+                            reading["controller_id"],
+                            reading["source"],
+                            reading["measured_at"],
+                            reading["measured_at"],
+                            json.dumps(reading["raw_payload"], ensure_ascii=False),
+                            reading["idempotency_key"],
+                        ),
+                    )
+                    reading_id = cursor.lastrowid
+                    cursor.execute(
+                        "INSERT INTO sensor_status "
+                        "(sensor_device_id, status, last_seen_at, last_valid_reading_at, "
+                        "last_error_code, last_error_message, consecutive_failures, updated_at) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, UTC_TIMESTAMP(6)) "
+                        "ON DUPLICATE KEY UPDATE status = VALUES(status), "
+                        "last_seen_at = VALUES(last_seen_at), "
+                        "last_valid_reading_at = COALESCE(VALUES(last_valid_reading_at), "
+                        "last_valid_reading_at), last_error_code = VALUES(last_error_code), "
+                        "last_error_message = VALUES(last_error_message), "
+                        "consecutive_failures = IF(VALUES(status) = 'invalid', "
+                        "consecutive_failures + 1, 0), "
+                        "updated_at = UTC_TIMESTAMP(6)",
+                        (
+                            reading["device_id"],
+                            "online" if reading["quality"] != "invalid" else "invalid",
+                            reading["measured_at"],
+                            reading["measured_at"] if reading["quality"] != "invalid" else None,
+                            reading.get("error_code"),
+                            reading.get("error_message"),
+                            0 if reading["quality"] != "invalid" else 1,
+                        ),
+                    )
+                    inserted.append({**reading, "id": reading_id})
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+        return {"inserted": inserted, "duplicates": duplicates}
+
+    def list_sensor_telemetry(self, filters=None, limit=500):
+        filters = filters or {}
+        clauses = ["sensor_key IS NOT NULL"]
+        values = []
+        mapping = {
+            "sensor_key": "sensor_key",
+            "capability": "capability_key",
+            "quality": "quality",
+            "source": "source",
+            "controller_id": "controller_id",
+        }
+        for key, column in mapping.items():
+            if filters.get(key):
+                clauses.append(f"{column} = %s")
+                values.append(filters[key])
+        if filters.get("start"):
+            clauses.append("measured_at >= %s")
+            values.append(filters["start"])
+        if filters.get("end"):
+            clauses.append("measured_at <= %s")
+            values.append(filters["end"])
         with self.connection() as connection:
             cursor = connection.cursor(dictionary=True)
             cursor.execute(
-                "SELECT metric, value, unit, recorded_at FROM sensor_readings "
-                "ORDER BY recorded_at DESC LIMIT 100"
+                "SELECT sensor_reading_id AS id, device_id, sensor_key, capability_key, "
+                "value_numeric, value_boolean, value_text, unit, quality, "
+                "controller_id, source, measured_at, received_at, raw_payload_json, "
+                "idempotency_key FROM sensor_readings WHERE "
+                + " AND ".join(clauses)
+                + " ORDER BY measured_at DESC, sensor_reading_id DESC LIMIT %s",
+                (*values, limit),
+            )
+            rows = cursor.fetchall()
+            for row in rows:
+                row["raw_payload"] = self._json_value(
+                    row.pop("raw_payload_json"), None
+                )
+            return rows
+
+    def get_latest_sensor_reading(self, sensor_key, valid_only=True):
+        filters = {"sensor_key": sensor_key}
+        rows = self.list_sensor_telemetry(filters, limit=100)
+        return next(
+            (
+                row for row in rows
+                if not valid_only or row["quality"] in {"good", "degraded"}
+            ),
+            None,
+        )
+
+    def list_sensor_statuses(self):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT sensor_device_id, status, last_seen_at, "
+                "last_valid_reading_at, last_error_code, last_error_message, "
+                "consecutive_failures, updated_at FROM sensor_status "
+                "ORDER BY sensor_device_id"
             )
             return cursor.fetchall()
+
+    def update_sensor_failure(self, sensor_key, code, message, status="offline"):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "UPDATE sensor_status SET status = %s, last_error_code = %s, "
+                "last_error_message = %s, consecutive_failures = consecutive_failures + 1, "
+                "updated_at = UTC_TIMESTAMP(6) WHERE sensor_device_id = %s",
+                (status, code, message, sensor_key),
+            )
+            connection.commit()
+
+    def update_controller_status(self, controller):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO controller_status "
+                "(controller_id, status, firmware_version, uptime_seconds, wifi_rssi, "
+                "free_heap, response_time_ms, last_seen_at, last_checked_at, "
+                "last_error_code, metadata_json) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                "ON DUPLICATE KEY UPDATE status = VALUES(status), "
+                "firmware_version = COALESCE(VALUES(firmware_version), firmware_version), "
+                "uptime_seconds = COALESCE(VALUES(uptime_seconds), uptime_seconds), "
+                "wifi_rssi = COALESCE(VALUES(wifi_rssi), wifi_rssi), "
+                "free_heap = COALESCE(VALUES(free_heap), free_heap), "
+                "response_time_ms = VALUES(response_time_ms), "
+                "last_seen_at = COALESCE(VALUES(last_seen_at), last_seen_at), "
+                "last_checked_at = VALUES(last_checked_at), "
+                "last_error_code = VALUES(last_error_code), "
+                "metadata_json = VALUES(metadata_json)",
+                (
+                    controller["controller_id"],
+                    controller["status"],
+                    controller.get("firmware_version"),
+                    controller.get("uptime_seconds"),
+                    controller.get("wifi_rssi"),
+                    controller.get("free_heap"),
+                    controller.get("response_time_ms"),
+                    controller.get("last_seen_at"),
+                    controller.get("last_checked_at"),
+                    controller.get("last_error_code"),
+                    json.dumps(controller.get("metadata", {}), ensure_ascii=False),
+                ),
+            )
+            connection.commit()
+        return self.get_controller_status(controller["controller_id"])
+
+    def get_controller_status(self, controller_id):
+        with self.connection() as connection:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "SELECT controller_id, status, firmware_version, uptime_seconds, "
+                "wifi_rssi, free_heap, response_time_ms, last_seen_at, "
+                "last_checked_at, last_error_code, metadata_json "
+                "FROM controller_status WHERE controller_id = %s",
+                (controller_id,),
+            )
+            row = cursor.fetchone()
+            if row:
+                row["metadata"] = self._json_value(row.pop("metadata_json"), {})
+            return row
+
+    def add_system_event(self, event_type, severity, message):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO system_events "
+                "(event_type, severity, message, created_at) "
+                "VALUES (%s, %s, %s, UTC_TIMESTAMP(6))",
+                (event_type, severity, message),
+            )
+            connection.commit()
+        return {"event_type": event_type, "severity": severity, "message": message}
 
     def list_automations(self):
         with self.connection() as connection:

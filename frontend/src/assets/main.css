@@ -739,6 +739,16 @@ dd {
     padding: 16px;
 }
 
+.sensor-filter-bar {
+    flex-wrap: wrap;
+}
+
+.metric-card > span:last-child {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+}
+
 .filter-grow {
     flex: 1;
 }

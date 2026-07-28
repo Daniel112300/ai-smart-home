@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 
 import ConfirmDialog from "../components/ConfirmDialog.vue";
 import PageState from "../components/PageState.vue";
@@ -9,11 +9,19 @@ import { formatTaipeiTime } from "../utils/dateTime";
 
 
 const dashboard = ref(null);
+const environment = ref(null);
 const loading = ref(true);
 const error = ref("");
+const sensorError = ref("");
+const sensorRefreshing = ref(false);
 const success = ref("");
 const pendingDevice = ref(null);
 const controllingDeviceId = ref("");
+const sensorRefreshInterval = Number.parseInt(
+    import.meta.env.VITE_SENSOR_REFRESH_INTERVAL_MS || "15000",
+    10,
+);
+let sensorTimer;
 
 function formatTemperature(value) {
     const parsed = Number.parseFloat(value);
@@ -29,11 +37,32 @@ async function loadDashboard() {
     loading.value = true;
     error.value = "";
     try {
-        dashboard.value = (await smartHomeService.dashboard()).data;
+        const [dashboardResponse, environmentResponse] = await Promise.all([
+            smartHomeService.dashboard(),
+            smartHomeService.environmentLatest(),
+        ]);
+        dashboard.value = dashboardResponse.data;
+        environment.value = environmentResponse.data;
     } catch (requestError) {
         error.value = requestError.message;
     } finally {
         loading.value = false;
+    }
+}
+
+async function refreshSensors(manual = false) {
+    if (sensorRefreshing.value) return;
+    sensorRefreshing.value = true;
+    try {
+        environment.value = (await smartHomeService.environmentLatest()).data;
+        sensorError.value = "";
+    } catch (_requestError) {
+        sensorError.value = "暫時無法更新感測資料，將保留上次有效讀值。";
+    } finally {
+        sensorRefreshing.value = false;
+    }
+    if (manual && !sensorError.value) {
+        success.value = "環境資料已更新。";
     }
 }
 
@@ -65,7 +94,15 @@ async function controlDevice() {
     }
 }
 
-onMounted(loadDashboard);
+onMounted(async () => {
+    await loadDashboard();
+    sensorTimer = window.setInterval(refreshSensors, sensorRefreshInterval);
+});
+
+onBeforeUnmount(() => {
+    if (sensorTimer) window.clearInterval(sensorTimer);
+    sensorTimer = undefined;
+});
 </script>
 
 <template>
@@ -78,29 +115,46 @@ onMounted(loadDashboard);
                 <p>感測資料與 Device State 由 Flask Backend 統一提供。</p>
             </div>
             <div class="hero-mode">
-                <span>System Mode</span>
-                <StatusBadge :value="dashboard.system_mode" />
+                <span>{{ environment?.source || "Sensor Data" }}</span>
+                <StatusBadge :value="environment?.environment_status || 'unknown'" />
+                <button class="button secondary" :disabled="sensorRefreshing" @click="refreshSensors(true)">
+                    {{ sensorRefreshing ? "更新中…" : "手動更新" }}
+                </button>
             </div>
         </section>
+
+        <div v-if="sensorError" class="notice info-notice">{{ sensorError }}</div>
+        <div v-if="!environment?.temperature && !environment?.humidity && !environment?.presence" class="notice info-notice">
+            尚未收到感測資料
+        </div>
 
         <section class="metric-grid">
             <article class="metric-card temperature">
                 <span class="metric-icon">°</span>
                 <p>室內溫度</p>
-                <strong>{{ formatTemperature(dashboard.sensors.temperature?.value) }}<small> °C</small></strong>
-                <span>舒適範圍以上</span>
+                <strong>{{ formatTemperature(environment?.temperature?.value) }}<small> °C</small></strong>
+                <span>
+                    <StatusBadge :value="environment?.temperature?.status || 'unknown'" />
+                    {{ formatTaipeiTime(environment?.temperature?.measured_at) }}
+                </span>
             </article>
             <article class="metric-card humidity">
                 <span class="metric-icon">◌</span>
                 <p>室內濕度</p>
-                <strong>{{ formatHumidity(dashboard.sensors.humidity?.value) }}<small> %</small></strong>
-                <span>目前環境讀值</span>
+                <strong>{{ formatHumidity(environment?.humidity?.value) }}<small> %</small></strong>
+                <span>
+                    <StatusBadge :value="environment?.humidity?.status || 'unknown'" />
+                    {{ formatTaipeiTime(environment?.humidity?.measured_at) }}
+                </span>
             </article>
             <article class="metric-card presence">
                 <span class="metric-icon">◎</span>
                 <p>人體存在</p>
-                <strong>{{ dashboard.sensors.presence?.value ? "有人" : "無人" }}</strong>
-                <span>Presence Sensor</span>
+                <strong>{{ environment?.presence ? environment.presence.value ? "有人" : "無人" : "—" }}</strong>
+                <span>
+                    <StatusBadge :value="environment?.presence?.status || 'unknown'" />
+                    {{ formatTaipeiTime(environment?.presence?.measured_at) }}
+                </span>
             </article>
             <article class="metric-card">
                 <span class="metric-icon">⌁</span>

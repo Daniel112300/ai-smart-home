@@ -36,13 +36,29 @@ class MockRepository(BaseRepository):
                 control_path_off="/ac/off",
             ),
             self._device("relay_device", "Relay Device", "relay", "設備區", False, ["turn_on", "turn_off"]),
+            self._device(
+                "room_temperature", "室內溫度感測器", "sensor", "客廳", False,
+                ["temperature_sensor"],
+            ),
+            self._device(
+                "room_humidity", "室內濕度感測器", "sensor", "客廳", False,
+                ["humidity_sensor"],
+            ),
+            self._device(
+                "room_presence", "人體存在感測器", "sensor", "客廳", False,
+                ["presence_sensor"],
+            ),
         ]
         for index, device in enumerate(self.devices, start=1):
             device.update({
                 "id": index,
                 "device_key": device["device_id"],
                 "category": (
-                    "infrared" if device["device_type"] == "ir_device" else "actuator"
+                    "infrared"
+                    if device["device_type"] == "ir_device"
+                    else "sensor"
+                    if device["device_type"] == "sensor"
+                    else "actuator"
                 ),
                 "connection_type": "wired",
                 "assigned_port_id": None,
@@ -83,6 +99,21 @@ class MockRepository(BaseRepository):
             {"metric": "humidity", "value": 63, "unit": "%", "recorded_at": utc_now()},
             {"metric": "presence", "value": True, "unit": None, "recorded_at": utc_now()},
         ]
+        self.sensor_telemetry = []
+        self.sensor_statuses = {
+            sensor_key: {
+                "sensor_device_id": sensor_key,
+                "status": "unknown",
+                "last_seen_at": None,
+                "last_valid_reading_at": None,
+                "last_error_code": None,
+                "last_error_message": None,
+                "consecutive_failures": 0,
+                "updated_at": utc_now(),
+            }
+            for sensor_key in ("room_temperature", "room_humidity", "room_presence")
+        }
+        self.controller_statuses = {}
         self.automations = [
             self._automation(1, "高溫有人自動開冷氣", "presence = true", "temperature > 26", "開啟冷氣", True),
             self._automation(2, "無人自動關冷氣", "presence = false", "air_conditioner = on", "關閉冷氣", True),
@@ -520,7 +551,117 @@ class MockRepository(BaseRepository):
         return next(item for item in self.ports if item["id"] == port_id)
 
     def list_sensor_readings(self):
-        return deepcopy(self.sensor_readings)
+        return deepcopy(self.sensor_telemetry or self.sensor_readings)
+
+    def persist_sensor_readings(self, readings):
+        inserted = []
+        duplicates = []
+        for reading in readings:
+            if any(
+                item.get("idempotency_key") == reading["idempotency_key"]
+                for item in self.sensor_telemetry
+            ):
+                duplicates.append(reading["sensor_key"])
+                continue
+            stored = {
+                "id": len(self.sensor_telemetry) + 1,
+                **deepcopy(reading),
+                "received_at": reading.get("received_at") or utc_now(),
+            }
+            self.sensor_telemetry.insert(0, stored)
+            inserted.append(stored)
+            status = self.sensor_statuses[reading["device_id"]]
+            status.update({
+                "status": "online" if reading["quality"] != "invalid" else "invalid",
+                "last_seen_at": reading["measured_at"],
+                "last_valid_reading_at": (
+                    reading["measured_at"]
+                    if reading["quality"] != "invalid"
+                    else status["last_valid_reading_at"]
+                ),
+                "last_error_code": (
+                    None if reading["quality"] != "invalid"
+                    else reading.get("error_code", "SENSOR_VALUE_OUT_OF_RANGE")
+                ),
+                "last_error_message": reading.get("error_message"),
+                "consecutive_failures": (
+                    0 if reading["quality"] != "invalid"
+                    else status["consecutive_failures"] + 1
+                ),
+                "updated_at": utc_now(),
+            })
+        return {"inserted": deepcopy(inserted), "duplicates": duplicates}
+
+    def list_sensor_telemetry(self, filters=None, limit=500):
+        filters = filters or {}
+        items = self.sensor_telemetry
+        return deepcopy([
+            item for item in items
+            if (not filters.get("sensor_key") or item["sensor_key"] == filters["sensor_key"])
+            and (
+                not filters.get("capability")
+                or item["capability_key"] == filters["capability"]
+            )
+            and (not filters.get("quality") or item["quality"] == filters["quality"])
+            and (not filters.get("source") or item["source"] == filters["source"])
+            and (
+                not filters.get("controller_id")
+                or item["controller_id"] == filters["controller_id"]
+            )
+            and (
+                not filters.get("start")
+                or item["measured_at"] >= filters["start"]
+            )
+            and (
+                not filters.get("end")
+                or item["measured_at"] <= filters["end"]
+            )
+        ][:limit])
+
+    def get_latest_sensor_reading(self, sensor_key, valid_only=True):
+        return next(
+            (
+                deepcopy(item) for item in self.sensor_telemetry
+                if item["sensor_key"] == sensor_key
+                and (not valid_only or item["quality"] in {"good", "degraded"})
+            ),
+            None,
+        )
+
+    def list_sensor_statuses(self):
+        return deepcopy(list(self.sensor_statuses.values()))
+
+    def update_sensor_failure(self, sensor_key, code, message, status="offline"):
+        if sensor_key not in self.sensor_statuses:
+            return
+        sensor_status = self.sensor_statuses[sensor_key]
+        sensor_status.update({
+            "status": status,
+            "last_error_code": code,
+            "last_error_message": message,
+            "consecutive_failures": sensor_status["consecutive_failures"] + 1,
+            "updated_at": utc_now(),
+        })
+
+    def update_controller_status(self, controller):
+        existing = self.controller_statuses.get(controller["controller_id"], {})
+        existing.update(deepcopy(controller))
+        existing["updated_at"] = utc_now()
+        self.controller_statuses[controller["controller_id"]] = existing
+        return deepcopy(existing)
+
+    def get_controller_status(self, controller_id):
+        return deepcopy(self.controller_statuses.get(controller_id))
+
+    def add_system_event(self, event_type, severity, message):
+        return self.add_history({
+            "history_type": "error",
+            "event_type": event_type,
+            "severity": severity,
+            "message": message,
+            "device_id": None,
+            "status": severity,
+        })
 
     def list_automations(self):
         return deepcopy(self.automations)

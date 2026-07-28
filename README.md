@@ -134,6 +134,24 @@ Vue → Flask → DeviceProvisioningService → Port Registry
 
 一般使用者只選擇 PORT A、PORT B、PORT C 或 PORT D。Migration 005 內的 GPIO 是開發示例 mapping，均標記 `requires_hardware_confirmation`；保留 GPIO 清單與實際板端腳位必須由 Hardware Developer 依最終 ESP32-S3 板子確認。
 
+## Sensor Telemetry Pipeline
+
+Sensor 資料統一經過 Flask，不允許 Web、Automation 或未來 AI 直接讀取 ESP32：
+
+```text
+ESP32 Hardware API → SensorService → Repository → MySQL 8
+→ Dashboard／History／Automation Context
+```
+
+支援兩種輸入：
+
+- Poll：`POST /api/v1/sensors/poll`，Backend 透過固定 `GET /status` 與 `GET /sensors` Contract 取得資料。
+- Push：`POST /api/v1/sensors/ingest`，ESP32 將同一標準 payload 傳入 Flask。
+
+目前預設 `SENSOR_HARDWARE_MODE=mock`，會明確顯示 Mock Sensor Data，不代表真實 ESP32 已連線。實機模式需設定 Controller Host、Port、Path、Timeout 與 Push Shared Secret；Production Push 未設定 Secret 時會拒絕請求。ESP32 Firmware 的 `/status`、`/sensors` 實作尚未完成。
+
+Telemetry 在 MySQL 與 API 使用 UTC；Web 轉為 Asia/Taipei。Temperature、Humidity 與 Presence 會經 Registry、型別、單位、範圍、Quality、重複與 Stale／Offline 驗證。
+
 ## 時間與敏感設定
 
 - MySQL 8 與 API Timestamp 使用 UTC ISO 8601。

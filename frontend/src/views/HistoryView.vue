@@ -11,13 +11,52 @@ const result = ref({ items: [], page: 1, total_items: 0, page_size: 10 });
 const loading = ref(true);
 const error = ref("");
 const filters = ref({ type: "all", keyword: "", date: "", page: 1, page_size: 5 });
+const sensorFilters = ref({
+    sensor_key: "room_temperature",
+    capability: "",
+    quality: "",
+    source: "",
+    controller_id: "",
+    start: "",
+    end: "",
+});
 let searchTimer;
+
+function sensorQueryParams() {
+    return {
+        capability: sensorFilters.value.capability || undefined,
+        quality: sensorFilters.value.quality || undefined,
+        source: sensorFilters.value.source || undefined,
+        controller_id: sensorFilters.value.controller_id || undefined,
+        start: sensorFilters.value.start
+            ? new Date(sensorFilters.value.start).toISOString()
+            : undefined,
+        end: sensorFilters.value.end
+            ? new Date(sensorFilters.value.end).toISOString()
+            : undefined,
+    };
+}
 
 async function loadHistory() {
     loading.value = true;
     error.value = "";
     try {
-        result.value = (await smartHomeService.history(filters.value)).data;
+        if (filters.value.type === "sensor") {
+            const sensorItems = (
+                await smartHomeService.sensorHistory(
+                    sensorFilters.value.sensor_key,
+                    sensorQueryParams(),
+                )
+            ).data;
+            result.value = {
+                items: sensorItems,
+                page: 1,
+                page_size: sensorItems.length,
+                total_items: sensorItems.length,
+            };
+        } else {
+            result.value = (await smartHomeService.history(filters.value)).data;
+        }
     } catch (requestError) {
         error.value = requestError.message;
     } finally {
@@ -32,6 +71,12 @@ watch(() => [filters.value.type, filters.value.keyword, filters.value.date], () 
         loadHistory();
     }, 250);
 });
+
+watch(sensorFilters, () => {
+    if (filters.value.type !== "sensor") return;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadHistory, 250);
+}, { deep: true });
 
 onMounted(loadHistory);
 </script>
@@ -58,12 +103,46 @@ onMounted(loadHistory);
         <label>日期<input v-model="filters.date" type="date"></label>
         <label class="filter-grow">關鍵字<input v-model="filters.keyword" type="search" placeholder="搜尋紀錄"></label>
     </section>
+    <section v-if="filters.type === 'sensor'" class="filter-bar sensor-filter-bar">
+        <label>Sensor
+            <select v-model="sensorFilters.sensor_key">
+                <option value="room_temperature">室內溫度</option>
+                <option value="room_humidity">室內濕度</option>
+                <option value="room_presence">人體存在</option>
+            </select>
+        </label>
+        <label>Capability<input v-model="sensorFilters.capability" placeholder="temperature_sensor"></label>
+        <label>Quality
+            <select v-model="sensorFilters.quality">
+                <option value="">全部</option>
+                <option value="good">good</option>
+                <option value="degraded">degraded</option>
+                <option value="invalid">invalid</option>
+                <option value="unknown">unknown</option>
+            </select>
+        </label>
+        <label>Source<input v-model="sensorFilters.source" placeholder="mock / esp32_push"></label>
+        <label>Controller<input v-model="sensorFilters.controller_id" placeholder="smart_box_01"></label>
+        <label>開始<input v-model="sensorFilters.start" type="datetime-local"></label>
+        <label>結束<input v-model="sensorFilters.end" type="datetime-local"></label>
+    </section>
     <PageState :loading="loading" :error="error" :empty="result.items.length === 0" @retry="loadHistory">
         <section class="panel table-panel">
             <div class="table-scroll">
                 <table>
                     <thead>
                         <tr>
+                            <template v-if="filters.type === 'sensor'">
+                                <th>Sensor</th>
+                                <th>Value</th>
+                                <th>Unit</th>
+                                <th>Quality</th>
+                                <th>Source</th>
+                                <th>Measured At</th>
+                                <th>Received At</th>
+                                <th>Controller</th>
+                            </template>
+                            <template v-else>
                             <th>Type</th>
                             <th>內容</th>
                             <th>Device ID</th>
@@ -76,10 +155,22 @@ onMounted(loadHistory);
                             <th>Result</th>
                             <th>Error Code</th>
                             <th>時間</th>
+                            </template>
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="entry in result.items" :key="`${entry.created_at}-${entry.message}`">
+                        <tr v-for="entry in result.items" :key="entry.id || `${entry.created_at}-${entry.message}`">
+                            <template v-if="filters.type === 'sensor'">
+                                <td><code>{{ entry.sensor_key }}</code></td>
+                                <td>{{ entry.value_numeric ?? entry.value_boolean ?? entry.value_text ?? "—" }}</td>
+                                <td>{{ entry.unit }}</td>
+                                <td><StatusBadge :value="entry.quality" /></td>
+                                <td>{{ entry.source }}</td>
+                                <td>{{ formatTaipeiTime(entry.measured_at) }}</td>
+                                <td>{{ formatTaipeiTime(entry.received_at) }}</td>
+                                <td><code>{{ entry.controller_id }}</code></td>
+                            </template>
+                            <template v-else>
                             <td><span class="type-label">{{ entry.history_type }}</span></td>
                             <td>{{ entry.message }}</td>
                             <td><code>{{ entry.device_id || "—" }}</code></td>
@@ -92,11 +183,12 @@ onMounted(loadHistory);
                             <td><StatusBadge :value="entry.result || entry.status" /></td>
                             <td><code>{{ entry.error_code || "—" }}</code></td>
                             <td>{{ formatTaipeiTime(entry.created_at) }}</td>
+                            </template>
                         </tr>
                     </tbody>
                 </table>
             </div>
-            <div class="pagination">
+            <div v-if="filters.type !== 'sensor'" class="pagination">
                 <span>共 {{ result.total_items }} 筆</span>
                 <div>
                     <button class="button secondary" :disabled="filters.page <= 1" @click="filters.page--; loadHistory()">上一頁</button>
@@ -104,6 +196,7 @@ onMounted(loadHistory);
                     <button class="button secondary" :disabled="filters.page * filters.page_size >= result.total_items" @click="filters.page++; loadHistory()">下一頁</button>
                 </div>
             </div>
+            <div v-else class="pagination"><span>共 {{ result.total_items }} 筆 Sensor Reading</span></div>
         </section>
     </PageState>
 </template>

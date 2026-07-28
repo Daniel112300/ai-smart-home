@@ -310,3 +310,24 @@ AI 產生的硬體 Task 仍須通過 Device、Action、授權與安全驗證；A
 | GET | `/api/v1/device-provisioning/{device_id}/history` | 查詢新增紀錄 |
 
 新增設備錯誤包含 `PORT_NOT_FOUND`、`PORT_NOT_AVAILABLE`、`PORT_NOT_COMPATIBLE`、`GPIO_CONFLICT`、`RESERVED_GPIO`、`INVALID_DEVICE_TYPE`、`INVALID_CAPABILITY`、`DEVICE_NOT_IN_DRAFT`、`DEVICE_TEST_FAILED`、`ESP_CLAW_UNAVAILABLE` 與 `PROVISIONING_CONFLICT`。Response 延續既有統一格式；Timestamp 使用 UTC ISO 8601。
+## Sensor Telemetry API
+
+ESP32 Hardware API Contract：
+
+- `GET /status`：Controller ID、Firmware、Uptime、Wi-Fi RSSI、Free Heap 與 UTC Timestamp。
+- `GET /sensors`：Controller ID、Readings 與 UTC Timestamp。
+
+Flask API：
+
+| Method | Path | 說明 |
+|---|---|---|
+| POST | `/api/v1/sensors/ingest` | ESP32 Push；支援 `Idempotency-Key` 與 `X-Sensor-Secret` |
+| POST | `/api/v1/sensors/poll` | Flask Poll ESP32／Mock Hardware Client |
+| GET | `/api/v1/sensors/latest` | 所有核心 Sensor 最新狀態 |
+| GET | `/api/v1/sensors/{sensor_key}/latest` | 單一 Sensor 最新狀態 |
+| GET | `/api/v1/sensors/{sensor_key}/history` | Sensor History 與 Filter |
+| GET | `/api/v1/environment/latest` | 標準 Environment State |
+| GET | `/api/v1/sensor-health` | Online／Stale／Offline／Invalid |
+| GET | `/api/v1/controllers/{controller_id}/status` | Sensor Controller 狀態 |
+
+錯誤包含 `SENSOR_CONTROLLER_OFFLINE`、`SENSOR_CONTROLLER_TIMEOUT`、`INVALID_SENSOR_PAYLOAD`、`UNKNOWN_SENSOR`、`SENSOR_NOT_ACTIVE`、`DUPLICATE_READING`、`SENSOR_DATA_STALE`、`SENSOR_AUTH_FAILED` 與 `SENSOR_VALUE_OUT_OF_RANGE`。

@@ -141,3 +141,13 @@ Future Module 不得繞過 Single Backend Entry、雙通道與硬體安全原則
 | EspClawClient | 定義建立、測試、移除 Skill 與狀態查詢介面 | 本階段只有 MockEspClawClient，未連接真實 ESP-Claw |
 
 Fixed Control Channel 與 Dynamic Device Channel 保持分離。只有 `provisioning_status = active` 且 `enabled = true` 的 Device 可交由 DeviceControlService；DeviceControlService 不呼叫 EspClawClient。
+## Sensor Telemetry Pipeline 模組
+
+| 模組 | 責任 | 不負責 |
+|---|---|---|
+| Esp32HardwareClient | 依固定 Contract 取得 Controller Status 與 Sensor Readings；處理 HTTP、Timeout 與 Payload 錯誤 | 修改 ESP32 Firmware |
+| MockEsp32HardwareClient | 模擬正常、高溫、無人、離線、Timeout 與 Invalid Payload | 假裝真實硬體已連線 |
+| SensorService | Registry 驗證、單位標準化、範圍、去重、持久化、Health 與 Automation Context | 直接顯示 UI、執行 Automation |
+| Sensor Repository | Transaction、Latest、History、Sensor Status 與 Controller Status | 驗證 HTTP Request |
+
+資料只可經 `ESP32 Hardware API → Flask Sensor Route → SensorService → Repository → MySQL 8`。Frontend、Automation 與未來 AI 不直接存取 ESP32 或 Sensor Table。

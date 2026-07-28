@@ -3,6 +3,17 @@ import apiClient from "../api/client";
 
 export const smartHomeService = {
     dashboard: () => apiClient.get("/dashboard"),
+    environmentLatest: () => apiClient.get("/environment/latest"),
+    pollSensors: () => apiClient.post("/sensors/poll", {}),
+    sensorLatest: (sensorKey) => apiClient.get(`/sensors/${sensorKey}/latest`),
+    sensorHistory: (sensorKey, params = {}) => apiClient.get(
+        `/sensors/${sensorKey}/history`,
+        { params },
+    ),
+    sensorHealth: () => apiClient.get("/sensor-health"),
+    sensorControllerStatus: (controllerId) => apiClient.get(
+        `/controllers/${controllerId}/status`,
+    ),
     devices: () => apiClient.get("/devices"),
     deviceRegistry: (params = {}) => apiClient.get("/device-registry", { params }),
     ports: (params = {}) => apiClient.get("/ports", { params }),

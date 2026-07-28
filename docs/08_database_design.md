@@ -333,3 +333,13 @@ Migration `005_device_port_registry.sql` 在不刪除既有 Device、Adapter 與
 - 新增 `device_provisioning_history`：保存 draft、Port、Skill reference、測試、啟用、失敗與取消階段。
 
 `devices.assigned_port_id` 與 `ports.assigned_device_id` 用於 Registry ownership；Provisioning Service 必須以 transaction 同步更新 Device、Port 與 History。JSON 欄位使用 MySQL 8 JSON Type，時間以 UTC 保存。
+## Sensor Telemetry Schema 擴充
+
+Migration `006_sensor_telemetry.sql` 保留既有 `sensor_readings` Primary Key、舊欄位與資料，新增 Device、Sensor Key、Capability、型別化 Value、Unit、Quality、Controller、Source、Measured／Received Time、Raw Payload 與 Idempotency Key。
+
+新增：
+
+- `sensor_status`：Sensor Device 的狀態、Last Seen、Last Valid Reading、Error 與 Consecutive Failures。
+- `controller_status`：Controller 狀態、Firmware、Uptime、RSSI、Free Heap、Response Time 與檢查時間。
+
+型別化欄位使用 `value_numeric`、`value_boolean`、`value_text`；禁止將 `27.2°C` 寫入 Value。Database 使用 UTC，Frontend 顯示 Asia/Taipei。

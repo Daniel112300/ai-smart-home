@@ -27,4 +27,21 @@ class AppConfig:
     )
     APP_TIMEZONE = os.getenv("APP_TIMEZONE", "Asia/Taipei")
     ESP_CLAW_MODE = os.getenv("ESP_CLAW_MODE", "mock")
+    SENSOR_HARDWARE_MODE = os.getenv("SENSOR_HARDWARE_MODE", "mock")
+    SENSOR_CONTROLLER_ID = os.getenv("SENSOR_CONTROLLER_ID", "smart_box_01")
+    SENSOR_CONTROLLER_HOST = os.getenv("SENSOR_CONTROLLER_HOST", "192.168.1.100")
+    SENSOR_CONTROLLER_PORT = int(os.getenv("SENSOR_CONTROLLER_PORT", "80"))
+    SENSOR_CONTROLLER_STATUS_PATH = os.getenv(
+        "SENSOR_CONTROLLER_STATUS_PATH", "/status"
+    )
+    SENSOR_CONTROLLER_READINGS_PATH = os.getenv(
+        "SENSOR_CONTROLLER_READINGS_PATH", "/sensors"
+    )
+    SENSOR_REQUEST_TIMEOUT_SECONDS = float(
+        os.getenv("SENSOR_REQUEST_TIMEOUT_SECONDS", "3")
+    )
+    SENSOR_STALE_AFTER_SECONDS = int(os.getenv("SENSOR_STALE_AFTER_SECONDS", "60"))
+    SENSOR_OFFLINE_AFTER_SECONDS = int(os.getenv("SENSOR_OFFLINE_AFTER_SECONDS", "180"))
+    SENSOR_INGEST_SHARED_SECRET = os.getenv("SENSOR_INGEST_SHARED_SECRET", "")
+    APP_ENV = os.getenv("APP_ENV", "development")
     CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")

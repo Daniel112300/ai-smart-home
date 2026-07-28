@@ -16,6 +16,7 @@ const services = computed(() => [
     { key: "mysql", name: "MySQL 8", detail: "正式持久化 Database" },
     { key: "raspberry_pi", name: "Raspberry Pi 5", detail: "最終部署目標" },
     { key: "esp32_s3", name: "ESP32 Controller", detail: "Fixed Control Channel" },
+    { key: "sensor_hub", name: "Sensor Hub", detail: "Telemetry Poll／Push Pipeline" },
     { key: "esp_claw", name: "ESP-Claw", detail: "Dynamic Device Channel" },
     { key: "ai_service", name: "AI Service", detail: "目前使用 Mock AI" },
 ]);
@@ -58,8 +59,25 @@ onMounted(loadStatus);
                         Last Checked：{{ formatTaipeiTime(status.esp32_controller.last_checked) }}
                         · {{ status.esp32_controller.response_time_ms ?? "—" }} ms
                     </p>
+                    <template v-if="service.key === 'sensor_hub' && status.sensor_hub">
+                        <p>
+                            Mode：{{ status.sensor_hub.mode === "mock" ? "Mock" : "ESP32" }}
+                            · Last Seen：{{ formatTaipeiTime(status.sensor_hub.last_seen_at) }}
+                            · {{ status.sensor_hub.response_time_ms ?? "—" }} ms
+                        </p>
+                        <p>
+                            Firmware：{{ status.sensor_hub.firmware_version || "—" }}
+                            · RSSI：{{ status.sensor_hub.wifi_rssi ?? "—" }}
+                            · Free Heap：{{ status.sensor_hub.free_heap ?? "—" }}
+                        </p>
+                        <p>
+                            Sensors：{{ status.sensor_hub.sensor_count }}
+                            · Stale：{{ status.sensor_hub.stale_sensor_count }}
+                            · Invalid：{{ status.sensor_hub.invalid_sensor_count }}
+                        </p>
+                    </template>
                 </div>
-                <StatusBadge :value="status[service.key] || 'offline'" />
+                <StatusBadge :value="service.key === 'sensor_hub' ? status.sensor_hub?.status || 'unknown' : status[service.key] || 'offline'" />
             </article>
         </section>
     </PageState>
