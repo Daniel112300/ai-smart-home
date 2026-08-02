@@ -38,6 +38,7 @@ from app.services.presence_analyzer_service import PresenceAnalyzerService
 from app.services.schedule_analyzer_service import ScheduleAnalyzerService
 from app.services.weather_analyzer_service import WeatherAnalyzerService
 from app.services.settings_service import SettingsService
+from app.services.auth_service import AuthService
 from app.services.provider_status_service import ProviderStatusService
 from app.providers.hardware.mock import MockHardwareProvider
 from app.providers.hardware.esp32_http import Esp32HttpHardwareProvider
@@ -143,6 +144,7 @@ class ServiceContainer:
         )
         self.budget = BudgetService(self.repository)
         self.settings_service = SettingsService(self.repository)
+        self.auth = AuthService(self.repository)
         self.energy_estimator = EnergyEstimatorService(self.repository)
         self.environment_analyzer = EnvironmentAnalyzerService(self.sensors)
         self.presence_analyzer = PresenceAnalyzerService(self.sensors)

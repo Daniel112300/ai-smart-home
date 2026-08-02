@@ -184,6 +184,7 @@ class MockRepository(BaseRepository):
             "authentication": "待確認",
             "notifications": "待確認",
         }
+        self.auth_password_hash = None
 
     def _device(
         self,
@@ -875,6 +876,12 @@ class MockRepository(BaseRepository):
         allowed = {"system_mode", "temperature_threshold", "language"}
         self.settings.update({key: value for key, value in updates.items() if key in allowed})
         return deepcopy(self.settings)
+
+    def get_auth_password_hash(self):
+        return self.auth_password_hash
+
+    def set_auth_password_hash(self, password_hash):
+        self.auth_password_hash = password_hash
 
     def get_current_energy_budget(self):
         return deepcopy(self.energy_budgets[-1]) if self.energy_budgets else None

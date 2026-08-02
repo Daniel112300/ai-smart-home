@@ -11,13 +11,15 @@ npm install
 npm run dev
 ```
 
-瀏覽器開啟 `http://localhost:5173`。
+瀏覽器開啟 `https://localhost:5173`（首次可能需接受自簽憑證）。
 
 `frontend/.env`：
 
 ```text
-VITE_API_BASE_URL=http://localhost:5000/api/v1
+VITE_API_BASE_URL=/api/v1
 ```
+
+開發時 API 經 Vite HTTPS proxy 轉到 `http://127.0.0.1:5000`，與頁面同源，登入 Cookie 可設 `Secure`。
 
 ## Build
 

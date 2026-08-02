@@ -59,7 +59,10 @@ class AppConfig:
     AUTOMATION_MAX_ACTIONS_PER_RULE = int(
         os.getenv("AUTOMATION_MAX_ACTIONS_PER_RULE", "10")
     )
-    CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+    CORS_ORIGINS = os.getenv(
+        "CORS_ORIGINS",
+        "https://localhost:5173,http://localhost:5173",
+    ).split(",")
     AI_PROVIDER = os.getenv("AI_PROVIDER", "mock").lower()
     AI_FALLBACK_TO_MOCK = os.getenv("AI_FALLBACK_TO_MOCK", "false").lower() == "true"
     OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")

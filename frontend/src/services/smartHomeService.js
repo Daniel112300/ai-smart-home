@@ -2,6 +2,13 @@ import apiClient from "../api/client";
 
 
 export const smartHomeService = {
+    authStatus: () => apiClient.get("/auth/status"),
+    setupPassword: (password) => apiClient.post("/auth/setup", { password }),
+    login: (password) => apiClient.post("/auth/login", { password }),
+    changePassword: (currentPassword, newPassword) => apiClient.post("/auth/change-password", {
+        current_password: currentPassword,
+        new_password: newPassword,
+    }),
     dashboard: () => apiClient.get("/dashboard"),
     environmentLatest: () => apiClient.get("/environment/latest"),
     pollSensors: () => apiClient.post("/sensors/poll", {}),

@@ -1,10 +1,18 @@
 <script setup>
 import { computed, ref } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
+
+import { logout } from "../utils/auth";
 
 const route = useRoute();
+const router = useRouter();
 const navigationOpen = ref(false);
 const systemMode = ref("auto");
+
+function handleLogout() {
+    logout();
+    router.replace({ name: "login" });
+}
 
 const pageTitle = computed(() => route.meta.title || "AI Smart Home");
 const navigation = [
@@ -41,6 +49,7 @@ const navigation = [
             </nav>
             <div class="sidebar-footer">
                 <span>目前為模擬展示模式</span>
+                <button type="button" class="logout-button" @click="handleLogout">登出</button>
             </div>
         </aside>
         <div v-if="navigationOpen" class="nav-backdrop" @click="navigationOpen = false"></div>
@@ -62,3 +71,22 @@ const navigation = [
         </main>
     </div>
 </template>
+
+<style scoped>
+.logout-button {
+    background: var(--navy-soft);
+    border: 1px solid #263148;
+    border-radius: 8px;
+    color: #dfe8f6;
+    cursor: pointer;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 6px 12px;
+    transition: 160ms ease;
+}
+
+.logout-button:hover {
+    background: #223052;
+    color: white;
+}
+</style>
