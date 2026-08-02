@@ -233,7 +233,7 @@ function handleForgotPassword() {
 }
 
 .login-submit {
-    font-size: 1rem;
+    font-size: 1.3rem;
     margin-top: 4px;
     padding: 13px 15px;
     width: 100%;

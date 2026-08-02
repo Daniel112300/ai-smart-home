@@ -85,7 +85,7 @@ async function changePassword() {
                     >
                 </label>
             </div>
-            <button class="button primary" :disabled="saving">
+            <button type="submit" class="button primary" :disabled="saving">
                 {{ saving ? "更新中…" : "更新密碼" }}
             </button>
         </form>

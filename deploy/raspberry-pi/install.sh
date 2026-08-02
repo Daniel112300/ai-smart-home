@@ -12,7 +12,7 @@ npm ci
 npm run build
 install -d -m 0750 "$CONFIG_DIR"
 install -d -m 0750 "$CONFIG_DIR/certs"
-if [ ! -f "$CONFIG_DIR/certs/privkey.pem" ]; then
+if [[ ! -f "$CONFIG_DIR/certs/privkey.pem" ]]; then
     openssl req -x509 -nodes -newkey rsa:2048 -days 825 \
         -keyout "$CONFIG_DIR/certs/privkey.pem" \
         -out "$CONFIG_DIR/certs/fullchain.pem" \

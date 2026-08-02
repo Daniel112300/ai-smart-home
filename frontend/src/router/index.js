@@ -29,18 +29,23 @@ const router = createRouter({
     scrollBehavior: () => ({ top: 0 }),
 });
 
-router.beforeEach((to) => {
+router.beforeEach((to, _from, next) => {
     const authed = isAuthenticated();
 
     if (!to.meta.public && !authed) {
-        return { name: "login", query: to.fullPath === "/" ? {} : { redirect: to.fullPath } };
+        next({
+            name: "login",
+            query: to.fullPath === "/" ? {} : { redirect: to.fullPath },
+        });
+        return;
     }
 
     if (to.name === "login" && authed) {
-        return { path: "/" };
+        next({ path: "/" });
+        return;
     }
 
-    return true;
+    next();
 });
 
 export default router;
