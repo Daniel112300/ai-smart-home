@@ -109,6 +109,17 @@ onMounted(load);
 <template>
     <PageState :loading="loading" :error="error" @retry="load">
         <div v-if="success" class="notice success-notice">{{ success }}</div>
+
+        <section class="panel settings-menu">
+            <RouterLink class="settings-menu-item" to="/settings/account">
+                <div>
+                    <strong>用戶資訊</strong>
+                    <small>更改登入密碼</small>
+                </div>
+                <span aria-hidden="true">›</span>
+            </RouterLink>
+        </section>
+
         <div class="settings-grid">
             <form class="panel" @submit.prevent="saveEnergy">
                 <p class="eyebrow">Energy</p>
@@ -179,3 +190,45 @@ onMounted(load);
         </div>
     </PageState>
 </template>
+
+<style scoped>
+.settings-menu {
+    margin-bottom: 24px;
+}
+
+.settings-menu-item {
+    align-items: center;
+    background: var(--surface-soft);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: inherit;
+    display: flex;
+    justify-content: space-between;
+    margin-top: 16px;
+    padding: 16px 18px;
+    text-decoration: none;
+    transition: 160ms ease;
+}
+
+.settings-menu-item:hover {
+    border-color: #a9c4fa;
+    background: #edf4ff;
+}
+
+.settings-menu-item strong,
+.settings-menu-item small {
+    display: block;
+}
+
+.settings-menu-item small {
+    color: var(--muted);
+    font-size: 0.75rem;
+    margin-top: 4px;
+}
+
+.settings-menu-item > span {
+    color: var(--muted);
+    font-size: 1.4rem;
+    line-height: 1;
+}
+</style>

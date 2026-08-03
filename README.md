@@ -115,7 +115,7 @@ npm install
 npm run dev
 ```
 
-瀏覽器開啟 `http://localhost:5173`。
+瀏覽器開啟 `https://localhost:5173`（開發伺服器為 HTTPS；首次可能需接受自簽憑證）。
 
 ## 詳細說明
 

@@ -1,4 +1,5 @@
 from app.routes.ai import ai_blueprint
+from app.routes.auth import auth_blueprint
 from app.routes.automations import automations_blueprint
 from app.routes.dashboard import dashboard_blueprint
 from app.routes.decision import decision_blueprint
@@ -25,6 +26,7 @@ def register_blueprints(app):
         history_blueprint,
         registry_blueprint,
         ai_blueprint,
+        auth_blueprint,
         settings_blueprint,
         system_blueprint,
         integrations_blueprint,

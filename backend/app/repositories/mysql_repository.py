@@ -1085,7 +1085,11 @@ class MySqlRepository(BaseRepository):
         with self.connection() as connection:
             cursor = connection.cursor()
             cursor.execute("SELECT setting_key, setting_value FROM settings")
-            return {key: value for key, value in cursor.fetchall()}
+            return {
+                key: value
+                for key, value in cursor.fetchall()
+                if not key.startswith("auth_")
+            }
 
     def update_settings(self, updates):
         allowed = {"system_mode", "temperature_threshold", "language"}
@@ -1099,6 +1103,26 @@ class MySqlRepository(BaseRepository):
                     )
             connection.commit()
         return self.get_settings()
+
+    def get_auth_password_hash(self):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "SELECT setting_value FROM settings WHERE setting_key = %s",
+                ("auth_password_hash",),
+            )
+            row = cursor.fetchone()
+            return row[0] if row else None
+
+    def set_auth_password_hash(self, password_hash):
+        with self.connection() as connection:
+            cursor = connection.cursor()
+            cursor.execute(
+                "INSERT INTO settings (setting_key, setting_value) VALUES (%s, %s) "
+                "ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
+                ("auth_password_hash", password_hash),
+            )
+            connection.commit()
 
     def get_current_energy_budget(self):
         with self.connection() as connection:
