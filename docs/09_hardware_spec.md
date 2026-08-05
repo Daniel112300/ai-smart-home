@@ -206,3 +206,28 @@ Sensor Reading 必須包含 Device ID、Metric、Value、Unit、量測時間與�
 - IR Protocol 與 Code Storage。
 - ESP32-S3 離線備援範圍。
 - Skill Sandbox、Timeout、保存、版本與回復方式。
+## 開發版 Port Registry
+
+第一版 Seed 提供 PORT A、PORT B、PORT C、PORT D。一般使用者與前端只使用 `port_key`／`display_name`；`gpio_number`、`secondary_gpio_number`、Interface 與 Electrical Mode 由 Backend Port Registry 管理。
+
+所有 Seed Port 的 `metadata_json` 均包含：
+
+```json
+{
+  "development_mapping": true,
+  "requires_hardware_confirmation": true
+}
+```
+
+這些 GPIO 只是開發示例，不代表最終接線。正式 GPIO 白名單、保留清單、電氣模式與接線必須依最終 ESP32-S3 板型由 Hardware Developer 確認。MockEspClawClient 不會操作任何 GPIO、建立 Lua 或修改 Firmware。
+## ESP32 Sensor Hardware API Contract
+
+固定智慧盒子預期提供：
+
+- `GET /status`
+- `GET /sensors`
+- 選配 `GET /sensors/{sensor_key}`
+
+目前 Repository 只完成 Flask Client、Mock Client 與 Contract，沒有修改 ESP32 Firmware。實機接線後仍須確認 Firmware Endpoint、Controller ID、Host、Port、Sensor Key、取樣時間與 DHT／Presence 硬體規格。
+
+Poll 與 Push 都不得繞過 SensorService。Sensor Hardware API 不屬於 ESP-Claw Dynamic Device Channel，也不改變已定義的雙通道規則。

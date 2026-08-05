@@ -323,3 +323,37 @@ sequenceDiagram
 - AI Message 資料政策。
 - 資料量、Partition 與 Archive 門檻。
 - Database Authentication、Account 與 Encryption。
+## Device 與 Port Registry 擴充
+
+Migration `005_device_port_registry.sql` 在不刪除既有 Device、Adapter 與 Control History 的前提下：
+
+- 擴充 `devices`：Device Key、Category、Connection、Assigned Port、Provisioning Source／Status、Metadata、錯誤、Mock Skill Reference 與測試狀態。
+- 擴充 `device_capabilities`：一個 Device 可有多個 Capability，並保存 `properties_json`。
+- 新增 `ports`：Logical Port、受控 GPIO mapping、相容類型／Capability、Electrical Mode、Status 與 Assigned Device。
+- 新增 `device_provisioning_history`：保存 draft、Port、Skill reference、測試、啟用、失敗與取消階段。
+
+`devices.assigned_port_id` 與 `ports.assigned_device_id` 用於 Registry ownership；Provisioning Service 必須以 transaction 同步更新 Device、Port 與 History。JSON 欄位使用 MySQL 8 JSON Type，時間以 UTC 保存。
+## Sensor Telemetry Schema 擴充
+
+Migration `006_sensor_telemetry.sql` 保留既有 `sensor_readings` Primary Key、舊欄位與資料，新增 Device、Sensor Key、Capability、型別化 Value、Unit、Quality、Controller、Source、Measured／Received Time、Raw Payload 與 Idempotency Key。
+
+新增：
+
+- `sensor_status`：Sensor Device 的狀態、Last Seen、Last Valid Reading、Error 與 Consecutive Failures。
+- `controller_status`：Controller 狀態、Firmware、Uptime、RSSI、Free Heap、Response Time 與檢查時間。
+
+型別化欄位使用 `value_numeric`、`value_boolean`、`value_text`；禁止將 `27.2°C` 寫入 Value。Database 使用 UTC，Frontend 顯示 Asia/Taipei。
+## Automation Engine Schema
+
+Migration `007_automation_engine.sql` 擴充 `automation_rules`，並建立：
+
+- `automation_executions`：保存 trigger、condition result、context、狀態與錯誤。
+- `automation_execution_actions`：保存每個 Device Action、前後 State、結果及 `control_history_id`。
+- `automation_engine_status`：singleton Engine／Scheduler 狀態。
+
+`conditions_json`、`actions_json`、`days_of_week_json` 使用 MySQL 8 JSON。Database Timestamp 使用 UTC；Rule timezone 預設為 `Asia/Taipei`。Execution 與 Action 皆有 Foreign Key 及查詢索引。
+## AI Decision Engine Schema
+
+Migration `010_ai_decision_engine.sql` 建立 `energy_budget`、`energy_usage`、`energy_prediction`、`comfort_preferences`、`schedule_cache`、`weather_cache`、`decision_context` 與 `decision_history`。
+
+Context、Analysis、Suggested Tool 與 Execution 使用 MySQL 8 JSON；Timestamp 使用 UTC；Decision History 以 Foreign Key 連結 Decision Context，並依時間、Confidence 與 Source 建立 Index。

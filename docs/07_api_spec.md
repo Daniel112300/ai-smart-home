@@ -101,6 +101,9 @@ Collection 的 `meta` 另包含 `page`、`page_size`、`total_items` 與 `total_
 | `automation_conflict` | 409 | Automation 規則衝突 |
 | `ai_service_unavailable` | 503 | AI 服務暫時不可用 |
 | `hardware_timeout` | 503 | Hardware Interface 逾時 |
+| `DEVICE_CONTROLLER_OFFLINE` | 503 | ESP32 HTTP Controller 無法連線 |
+| `DEVICE_CONTROLLER_TIMEOUT` | 504 | ESP32 HTTP Controller 回應逾時 |
+| `DEVICE_CONTROLLER_ERROR` | 502 | ESP32 HTTP Controller 回傳錯誤或無效內容 |
 | `internal_error` | 500 | 未預期錯誤 |
 
 ## 7. Resource Model
@@ -149,19 +152,27 @@ Collection 的 `meta` 另包含 `page`、`page_size`、`total_items` 與 `total_
 | DELETE | `/api/v1/devices/{device_id}` | 移除 Device 設定；安全條件依 Hardware Specification | 204 |
 | GET | `/api/v1/devices/{device_id}/state` | 取得 Current State | 200 |
 | GET | `/api/v1/devices/{device_id}/capabilities` | 取得 Capability | 200 |
-| POST | `/api/v1/devices/{device_id}/actions` | 建立 Fixed Device Action Task | 202 |
+| GET | `/api/v1/devices/{device_id}/controller-status` | 主動檢查 Device Controller 狀態 | 200 |
+| POST | `/api/v1/devices/{device_id}/actions` | 執行 Fixed Device `turn_on`／`turn_off` Action | 200 |
+| POST | `/api/v1/devices/{device_id}/enable` | 啟用 Device | 200 |
+| POST | `/api/v1/devices/{device_id}/disable` | 停用 Device | 200 |
 
 Action Request：
 
 ```json
 {
     "action": "turn_on",
+    "source": "device_page",
     "parameters": {},
     "request_key": "client_unique_key"
 }
 ```
 
-Response 的 `data` 回傳 Task Summary；`request_key` 用於避免使用者重複提交，保存期限【待確認】。
+`source` 支援 `dashboard`、`device_page`、`automation` 與 `ai_chat`。成功 Response 的 `data` 向後相容地回傳更新後的 `device` 與 `simulated`，並增加 `adapter` 與 `controller_status`。`simulated=false` 代表 ESP32 HTTP 真實控制成功；Controller 離線但允許 Fallback 時回傳 `simulated=true`。
+
+Device 不存在時回傳 `404 DEVICE_NOT_FOUND`；Device 已停用時，`turn_on`／`turn_off` 回傳 `409 DEVICE_DISABLED`。每次成功操作必須更新 Device State 並新增 Control History。
+
+所有 API Timestamp 使用 UTC ISO 8601，必須包含 `Z` 或 UTC Offset；顯示時區由 Web Frontend 統一轉換為 Asia/Taipei。
 
 ### 8.3 Dynamic Device Registration
 
@@ -284,3 +295,68 @@ AI 產生的硬體 Task 仍須通過 Device、Action、授權與安全驗證；A
 - API Rate Limit。
 - Settings 可修改欄位。
 - Hardware Interface 的非同步通知方式。
+## Device Registry 與 Provisioning API
+
+| Method | Path | 說明 |
+|---|---|---|
+| GET | `/api/v1/ports` | 查詢 Logical Port；支援 `status`、`device_type`、`capability` |
+| GET | `/api/v1/ports/{port_key}` | 查詢單一 Logical Port |
+| GET | `/api/v1/device-registry` | 查詢 Registry；支援 `status`、`type`、`capability`、`search` |
+| POST | `/api/v1/device-provisioning/drafts` | 建立 draft 並保留 Port |
+| POST | `/api/v1/device-provisioning/{device_id}/test` | 使用 MockEspClawClient 建立 reference 並模擬測試 |
+| POST | `/api/v1/device-provisioning/{device_id}/activate` | 將通過測試的 Device 標記 active |
+| POST | `/api/v1/device-provisioning/{device_id}/cancel` | 取消新增並釋放 Port |
+| GET | `/api/v1/device-provisioning/{device_id}` | 查詢新增進度 |
+| GET | `/api/v1/device-provisioning/{device_id}/history` | 查詢新增紀錄 |
+
+新增設備錯誤包含 `PORT_NOT_FOUND`、`PORT_NOT_AVAILABLE`、`PORT_NOT_COMPATIBLE`、`GPIO_CONFLICT`、`RESERVED_GPIO`、`INVALID_DEVICE_TYPE`、`INVALID_CAPABILITY`、`DEVICE_NOT_IN_DRAFT`、`DEVICE_TEST_FAILED`、`ESP_CLAW_UNAVAILABLE` 與 `PROVISIONING_CONFLICT`。Response 延續既有統一格式；Timestamp 使用 UTC ISO 8601。
+## Sensor Telemetry API
+
+ESP32 Hardware API Contract：
+
+- `GET /status`：Controller ID、Firmware、Uptime、Wi-Fi RSSI、Free Heap 與 UTC Timestamp。
+- `GET /sensors`：Controller ID、Readings 與 UTC Timestamp。
+
+Flask API：
+
+| Method | Path | 說明 |
+|---|---|---|
+| POST | `/api/v1/sensors/ingest` | ESP32 Push；支援 `Idempotency-Key` 與 `X-Sensor-Secret` |
+| POST | `/api/v1/sensors/poll` | Flask Poll ESP32／Mock Hardware Client |
+| GET | `/api/v1/sensors/latest` | 所有核心 Sensor 最新狀態 |
+| GET | `/api/v1/sensors/{sensor_key}/latest` | 單一 Sensor 最新狀態 |
+| GET | `/api/v1/sensors/{sensor_key}/history` | Sensor History 與 Filter |
+| GET | `/api/v1/environment/latest` | 標準 Environment State |
+| GET | `/api/v1/sensor-health` | Online／Stale／Offline／Invalid |
+| GET | `/api/v1/controllers/{controller_id}/status` | Sensor Controller 狀態 |
+
+錯誤包含 `SENSOR_CONTROLLER_OFFLINE`、`SENSOR_CONTROLLER_TIMEOUT`、`INVALID_SENSOR_PAYLOAD`、`UNKNOWN_SENSOR`、`SENSOR_NOT_ACTIVE`、`DUPLICATE_READING`、`SENSOR_DATA_STALE`、`SENSOR_AUTH_FAILED` 與 `SENSOR_VALUE_OUT_OF_RANGE`。
+## Automation API
+
+| Method | Path | 用途 |
+|---|---|---|
+| GET／POST | `/api/v1/automations` | Rule 列表／建立 |
+| GET／PUT／DELETE | `/api/v1/automations/{rule_id}` | Rule 查詢／更新／刪除 |
+| POST | `/api/v1/automations/{rule_id}/enable` | 啟用 Rule |
+| POST | `/api/v1/automations/{rule_id}/disable` | 停用 Rule |
+| POST | `/api/v1/automations/{rule_id}/test` | 僅驗證 Condition、Device 與 Action |
+| POST | `/api/v1/automations/{rule_id}/run` | 手動評估並執行 Action |
+| GET | `/api/v1/automations/{rule_id}/history` | Rule Execution History |
+| GET | `/api/v1/automation-executions` | Execution 查詢與篩選 |
+| GET | `/api/v1/automation-engine/status` | Engine 與 Scheduler 狀態 |
+| POST | `/api/v1/automation-engine/evaluate` | 開發環境手動 Evaluate |
+
+Condition 使用 `conditions_json`，Action 使用 `actions_json`。錯誤碼包含 `AUTOMATION_NOT_FOUND`、`INVALID_AUTOMATION_RULE`、`INVALID_CONDITION`、`INVALID_ACTION`、`SENSOR_DATA_UNAVAILABLE`、`DEVICE_NOT_AVAILABLE`、`AUTOMATION_COOLDOWN_ACTIVE`、`AUTOMATION_ALREADY_RUNNING`、`AUTOMATION_EXECUTION_FAILED`、`AUTOMATION_ENGINE_DISABLED`。
+## AI Decision API
+
+| Method | Path | 用途 |
+|---|---|---|
+| GET | `/api/v1/decision/context` | 建立目前 Decision Context |
+| GET | `/api/v1/decision/recommendation` | 產生並保存 Mock Recommendation |
+| GET | `/api/v1/decision/budget` | 今日 Budget |
+| GET | `/api/v1/decision/environment` | Environment Analysis |
+| GET | `/api/v1/decision/weather` | Mock Weather |
+| GET | `/api/v1/decision/schedule` | Mock Calendar |
+| GET | `/api/v1/decision/history` | Decision Timeline |
+
+目前所有 Provider 均為 Mock；API 不接受外部 Provider Credential。

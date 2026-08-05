@@ -130,3 +130,50 @@ Future Module 不得繞過 Single Backend Entry、雙通道與硬體安全原則
 - Hardware Interface 的 Timeout、Retry 與 Idempotency 規則。
 - OpenAI API 模型、資料邊界與失敗策略。
 - Future Module 的優先順序。
+## Device Registry、Port Registry 與 Provisioning 模組
+
+| 模組 | 責任 | 邊界 |
+|---|---|---|
+| Device Registry | 保存 Device Key、Capability、Adapter、Provisioning 與 Fixed Control 狀態；提供 AI／Automation 查詢介面 | 不解析 GPIO、不建立 Skill |
+| Port Registry | 管理 Logical Port、Interface、Capability 相容性、GPIO mapping 與占用狀態 | UI 不直接取得或提交 GPIO |
+| PortValidationService | 驗證 Port 狀態、Device Type、Capability、GPIO 衝突與保留 GPIO | 不執行硬體控制 |
+| DeviceProvisioningService | 協調 draft、Port 保留、Mock 測試、啟用、失敗與取消 transaction | 不承擔 Active Device 日常控制 |
+| EspClawClient | 定義建立、測試、移除 Skill 與狀態查詢介面 | 本階段只有 MockEspClawClient，未連接真實 ESP-Claw |
+
+Fixed Control Channel 與 Dynamic Device Channel 保持分離。只有 `provisioning_status = active` 且 `enabled = true` 的 Device 可交由 DeviceControlService；DeviceControlService 不呼叫 EspClawClient。
+## Sensor Telemetry Pipeline 模組
+
+| 模組 | 責任 | 不負責 |
+|---|---|---|
+| Esp32HardwareClient | 依固定 Contract 取得 Controller Status 與 Sensor Readings；處理 HTTP、Timeout 與 Payload 錯誤 | 修改 ESP32 Firmware |
+| MockEsp32HardwareClient | 模擬正常、高溫、無人、離線、Timeout 與 Invalid Payload | 假裝真實硬體已連線 |
+| SensorService | Registry 驗證、單位標準化、範圍、去重、持久化、Health 與 Automation Context | 直接顯示 UI、執行 Automation |
+| Sensor Repository | Transaction、Latest、History、Sensor Status 與 Controller Status | 驗證 HTTP Request |
+
+資料只可經 `ESP32 Hardware API → Flask Sensor Route → SensorService → Repository → MySQL 8`。Frontend、Automation 與未來 AI 不直接存取 ESP32 或 Sensor Table。
+## Automation Engine 模組
+
+| 模組 | 責任 | 邊界 |
+|---|---|---|
+| AutomationService | Rule CRUD、啟用／停用、結構化 AI Agent 介面 | 不執行 Device Action |
+| ConditionEvaluator | 驗證及判斷白名單 Condition | 不使用 `eval()`，不執行任意程式 |
+| AutomationEngine | Rule gate、cooldown、lock、冪等、Action 與 Execution 紀錄 | 不直接操作硬體或資料表 |
+| AutomationScheduler | 週期呼叫 Sensor／Schedule evaluation | 不包含規則判斷 |
+| DeviceControlService | 執行 Automation Device Action | 為唯一固定設備控制入口 |
+
+Automation Context 僅由 `SensorService.get_automation_context()` 提供。未來 AI Agent 僅能呼叫 AutomationService 的結構化介面，不得產生或執行 SQL、Python、GPIO 或任意 URL。
+## AI Decision Engine 模組
+
+| 模組 | 責任 |
+|---|---|
+| BudgetService | 提供今日 Energy Budget 與使用狀態 |
+| EnergyEstimatorService | 估算 Device 用電與每日預測 |
+| EnvironmentAnalyzerService | 整合室內 Sensor 與室外 Mock Weather |
+| PresenceAnalyzerService | 分析 Presence、Idle、Away 與 Occupied Duration |
+| ComfortAnalyzerService | 依偏好計算 Comfort Score |
+| ScheduleAnalyzerService | 取得 Mock Calendar Context |
+| WeatherAnalyzerService | 取得 Mock Weather Context |
+| ContextBuilderService | 建立標準 Decision Context |
+| DecisionEngineService | 產生 Recommendation、Confidence、Explanation 與 Suggested Tool |
+
+Decision Engine 不直接控制 Device。Suggested Tool 必須標示需確認，後續執行仍須經既有 Service Layer。

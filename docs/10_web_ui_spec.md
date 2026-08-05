@@ -243,3 +243,33 @@ Web UI 不得使用未列於 `07_api_spec.md` 的 Path；API Contract 變更須�
 - History Export。
 - Settings 可修改範圍。
 - App 與 Web 的 UI 共用策略。
+## Device Provisioning Wizard 實作同步
+
+Device Page 提供五步驟 Wizard：
+
+1. 選擇 Device Type。
+2. 選擇一個或多個 Capability。
+3. 選擇相容且 `available` 的 PORT A–D；不顯示 GPIO。
+4. 輸入名稱、位置、圖示／類型圖與備註。
+5. 顯示 Port 驗證、Mock Skill reference、模擬測試與 Registry 啟用進度。
+
+畫面固定標示「目前使用模擬 ESP-Claw 測試」。失敗時顯示 Backend 原因，支援重新測試、返回修改 Port與取消新增；成功後立即重新載入 Device Registry。只有 `active` Device 的 Fixed Control Action 可操作，日常控制仍使用 `/api/v1/devices/{device_id}/actions`。
+## 即時環境狀態與 Sensor History
+
+Dashboard 使用 `/api/v1/environment/latest`，集中顯示 Temperature、Humidity、Presence、Last Updated、Health 與 Mock／ESP32 Source。更新間隔由 `VITE_SENSOR_REFRESH_INTERVAL_MS` 控制；離開 Page 時停止 Timer，前一次 Request 未完成時不重送，並提供手動 Refresh。
+
+History 的 Sensor 模式支援 Sensor Key、Capability、Quality、Source、Controller 與日期範圍，時間統一轉為 Asia/Taipei。System Status 顯示 Sensor Hub Mode、Controller Status、Last Seen、Response Time、Firmware、RSSI、Free Heap、Sensor／Stale／Invalid 數量。
+
+無資料顯示「尚未收到感測資料」；Mock 模式固定標示 Mock Sensor Data，不得呈現為真實 ESP32 Online。
+## Automation Engine UI
+
+Automation Page 提供 Rule 列表、Enabled 狀態、Trigger、Condition、Action、Last Triggered、Next Run、Engine Status，以及編輯、測試、立即執行與刪除操作。
+
+建立／編輯使用五步驟 Wizard：基本資料、Trigger／Condition、排程與 cooldown、Active Registry Device／Action、確認。使用者只能選擇結構化欄位，不可輸入 SQL、Python、GPIO 或任意 URL。
+
+Dashboard 顯示 Active Automation Count、Engine Status 與 Last Evaluation；History 提供 Automation Execution 篩選；System Status 顯示 Scheduler、最近成功／失敗、Active Rule 與 Running Execution。
+## AI Decision Workspace
+
+Dashboard 顯示 Current Recommendation、Comfort Score、Energy Status、Confidence 與更新時間。
+
+AI Workspace 顯示 Current Context、Recommendation、Confidence、Explanation 與 Decision Timeline，並明確標示 Mock Provider。Recommendation 不代表 Device 已執行；需顯示 `not_executed` 安全說明。

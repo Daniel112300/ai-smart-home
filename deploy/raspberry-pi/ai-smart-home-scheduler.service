@@ -1,0 +1,15 @@
+[Unit]
+Description=AI Smart Home Scheduler
+After=ai-smart-home-backend.service
+
+[Service]
+Type=simple
+User=ai-smart-home
+WorkingDirectory=/opt/ai-smart-home/backend
+EnvironmentFile=/etc/ai-smart-home/backend.env
+ExecStart=/opt/ai-smart-home/backend/.venv/bin/python scripts/run_scheduler.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
