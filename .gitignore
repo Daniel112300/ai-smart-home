@@ -211,6 +211,9 @@ cython_debug/
 # Temporary file for partial code execution
 tempCodeRunnerFile.py
 
+# Local ESP32 Wi-Fi credentials
+firmware/examples/esp32_smart_home_gateway/config.h
+
 # Ruff stuff:
 .ruff_cache/
 
