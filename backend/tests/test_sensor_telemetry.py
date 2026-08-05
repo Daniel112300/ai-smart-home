@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 import socket
 import unittest
 from urllib.error import URLError
+import json
 
 from app import create_app
 from app.clients.esp32_hardware_client import (
@@ -215,6 +216,138 @@ class SensorTelemetryTestCase(unittest.TestCase):
             client.get_sensor_readings(controller)
         self.assertEqual(result.exception.code, "SENSOR_CONTROLLER_TIMEOUT")
 
+    def test_gateway_health_and_sensor_payload_are_normalized(self):
+        def opener(request, **_kwargs):
+            if request.full_url.endswith("/health"):
+                return FakeResponse(json.dumps({
+                    "success": True,
+                    "data": {
+                        "device_id": "smart_box_01",
+                        "status": "online",
+                        "uptime_seconds": 120,
+                        "wifi_rssi": -48,
+                        "ip_address": "192.168.1.177",
+                    },
+                }))
+            return FakeResponse(json.dumps({
+                "success": True,
+                "data": {
+                    "temperature": 27.2,
+                    "humidity": 63.0,
+                    "presence": True,
+                    "sensor_valid": True,
+                    "measured_at_ms": 118000,
+                },
+            }))
+
+        app = self._esp32_app(opener)
+        response = app.test_client().get("/api/v1/environment/latest")
+        self.assertEqual(response.status_code, 200)
+        environment = response.get_json()["data"]
+        self.assertEqual(environment["temperature"]["value"], 27.2)
+        self.assertEqual(environment["humidity"]["value"], 63.0)
+        self.assertTrue(environment["presence"]["value"])
+        self.assertEqual(environment["temperature"]["measured_at_ms"], 118000)
+        self.assertTrue(environment["temperature"]["sensor_valid"])
+        self.assertEqual(environment["source"], "ESP32 Sensor Data")
+        self.assertEqual(environment["gateway"]["status"], "online")
+
+    def test_gateway_invalid_sensor_values_are_null_but_presence_updates(self):
+        def opener(request, **_kwargs):
+            if request.full_url.endswith("/health"):
+                return FakeResponse(json.dumps({
+                    "success": True,
+                    "data": {
+                        "device_id": "smart_box_01",
+                        "status": "online",
+                        "uptime_seconds": 120,
+                        "wifi_rssi": -48,
+                        "ip_address": "192.168.1.177",
+                    },
+                }))
+            return FakeResponse(json.dumps({
+                "success": True,
+                "data": {
+                    "temperature": None,
+                    "humidity": None,
+                    "presence": False,
+                    "sensor_valid": False,
+                    "measured_at_ms": 0,
+                },
+            }))
+
+        response = self._esp32_app(opener).test_client().get(
+            "/api/v1/environment/latest"
+        )
+        self.assertEqual(response.status_code, 200)
+        environment = response.get_json()["data"]
+        self.assertIsNone(environment["temperature"]["value"])
+        self.assertIsNone(environment["humidity"]["value"])
+        self.assertEqual(environment["temperature"]["status"], "invalid")
+        self.assertFalse(environment["presence"]["value"])
+        self.assertFalse(environment["temperature"]["sensor_valid"])
+
+    def test_gateway_offline_does_not_crash_environment_endpoint(self):
+        app = self._esp32_app(
+            lambda *_args, **_kwargs: (_ for _ in ()).throw(URLError("offline"))
+        )
+        response = app.test_client().get("/api/v1/environment/latest")
+        self.assertEqual(response.status_code, 200)
+        environment = response.get_json()["data"]
+        self.assertEqual(environment["environment_status"], "offline")
+        self.assertEqual(environment["gateway"]["status"], "offline")
+        self.assertEqual(
+            environment["refresh_error"]["code"],
+            "SENSOR_CONTROLLER_OFFLINE",
+        )
+
+    def test_device_mapping_status_and_dashboard_quick_controls(self):
+        def opener(request, **_kwargs):
+            if request.full_url.endswith("/health"):
+                return FakeResponse(json.dumps({
+                    "success": True,
+                    "data": {
+                        "device_id": "smart_box_01", "status": "online",
+                        "uptime_seconds": 120, "wifi_rssi": -48,
+                        "ip_address": "192.168.1.177",
+                    },
+                }))
+            return FakeResponse(json.dumps({
+                "success": True,
+                "data": {
+                    "temperature": 27.2, "humidity": 63,
+                    "presence": True, "sensor_valid": True,
+                    "measured_at_ms": 118000,
+                },
+            }))
+
+        app = self._esp32_app(opener)
+        client = app.test_client()
+        registry = {
+            item["device_id"]: item
+            for item in client.get("/api/v1/device-registry").get_json()["data"]
+        }
+        for device_id in (
+            "air_conditioner", "living_room_light", "room_temperature",
+            "room_humidity", "room_presence",
+        ):
+            self.assertEqual(registry[device_id]["connection_status"], "online")
+            self.assertTrue(registry[device_id]["hardware_mapped"])
+        for device_id in ("bedroom_light", "fan", "relay_device"):
+            self.assertEqual(
+                registry[device_id]["connection_status"], "not_configured"
+            )
+            self.assertFalse(registry[device_id]["controllable"])
+        self.assertTrue(registry["room_temperature"]["read_only"])
+        self.assertEqual(
+            registry["room_temperature"]["sensor_reading"]["value"], 27.2
+        )
+        dashboard = client.get("/api/v1/dashboard").get_json()["data"]
+        self.assertEqual(
+            {item["device_id"] for item in dashboard["quick_devices"]},
+            {"air_conditioner", "living_room_light"},
+        )
+
     def test_missing_readings_is_invalid(self):
         self.services.sensor_hardware.set_scenario("invalid_payload")
         response = self.client.post("/api/v1/sensors/poll")
@@ -291,6 +424,28 @@ class SensorTelemetryTestCase(unittest.TestCase):
             headers={"X-Sensor-Secret": "test-secret"},
         )
         self.assertEqual(allowed.status_code, 202)
+
+    @staticmethod
+    def _esp32_app(opener):
+        return create_app({
+            "TESTING": True,
+            "USE_MOCK_REPOSITORY": True,
+            "CORS_ORIGINS": ["http://localhost:5173"],
+            "ESP_CLAW_MODE": "mock",
+            "SENSOR_HARDWARE_MODE": "esp32",
+            "SENSOR_CONTROLLER_ID": "smart_box_01",
+            "SENSOR_CONTROLLER_HOST": "192.168.1.177",
+            "SENSOR_CONTROLLER_PORT": 80,
+            "SENSOR_CONTROLLER_HEALTH_PATH": "/health",
+            "SENSOR_CONTROLLER_STATUS_PATH": "/status",
+            "SENSOR_CONTROLLER_READINGS_PATH": "/sensors",
+            "SENSOR_REQUEST_TIMEOUT_SECONDS": 3,
+            "SENSOR_STALE_AFTER_SECONDS": 60,
+            "SENSOR_OFFLINE_AFTER_SECONDS": 180,
+            "SENSOR_INGEST_SHARED_SECRET": "",
+            "SENSOR_HTTP_OPENER": opener,
+            "APP_ENV": "development",
+        })
 
 
 if __name__ == "__main__":

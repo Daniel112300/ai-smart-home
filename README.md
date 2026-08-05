@@ -159,7 +159,7 @@ ESP32 Hardware API → SensorService → Repository → MySQL 8
 - Poll：`POST /api/v1/sensors/poll`，Backend 透過固定 `GET /status` 與 `GET /sensors` Contract 取得資料。
 - Push：`POST /api/v1/sensors/ingest`，ESP32 將同一標準 payload 傳入 Flask。
 
-目前預設 `SENSOR_HARDWARE_MODE=mock`，會明確顯示 Mock Sensor Data，不代表真實 ESP32 已連線。實機模式需設定 Controller Host、Port、Path、Timeout 與 Push Shared Secret；Production Push 未設定 Secret 時會拒絕請求。ESP32 Firmware 的 `/status`、`/sensors` 實作尚未完成。
+目前實機執行設定使用 `SENSOR_HARDWARE_MODE=esp32`。舊 ESP32 Gateway 實機模式使用 `ESP32_GATEWAY_HOST` 與 `ESP32_GATEWAY_PORT`，由 Flask 按需讀取 `/health`、`/status`、`/sensors` 並轉換為統一 Sensor 格式；ESP32 離線或讀值無效時不會讓 Backend 當機，也不會以 `0` 代替無效溫濕度。測試環境仍可明確設定 `SENSOR_HARDWARE_MODE=mock`。
 
 Telemetry 在 MySQL 與 API 使用 UTC；Web 轉為 Asia/Taipei。Temperature、Humidity 與 Presence 會經 Registry、型別、單位、範圍、Quality、重複與 Stale／Offline 驗證。
 

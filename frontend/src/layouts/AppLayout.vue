@@ -48,7 +48,6 @@ const navigation = [
                 </RouterLink>
             </nav>
             <div class="sidebar-footer">
-                <span>目前為模擬展示模式</span>
                 <button type="button" class="logout-button" @click="handleLogout">登出</button>
             </div>
         </aside>

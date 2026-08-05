@@ -45,10 +45,15 @@ class Esp32HardwareClient(Esp32HardwareClientBase):
         self.opener = opener or urlopen
 
     def get_status(self, controller):
-        return self._get(controller, controller["status_path"])
+        payload = self._get(
+            controller,
+            controller.get("health_path", controller["status_path"]),
+        )
+        return self._normalize_gateway_health(payload, controller)
 
     def get_sensor_readings(self, controller):
-        return self._get(controller, controller["readings_path"])
+        payload = self._get(controller, controller["readings_path"])
+        return self._normalize_gateway_sensors(payload, controller)
 
     def get_single_sensor(self, controller, sensor_key):
         path = f"{controller['readings_path'].rstrip('/')}/{sensor_key}"
@@ -73,6 +78,98 @@ class Esp32HardwareClient(Esp32HardwareClientBase):
                 "response_time_ms": error.response_time_ms,
                 "last_checked": utc_now(),
             }
+
+    @staticmethod
+    def _normalize_gateway_health(payload, controller):
+        data = Esp32HardwareClient._response_data(payload)
+        device_id = data.get("device_id")
+        if not device_id:
+            raise HardwareClientError(
+                "INVALID_SENSOR_PAYLOAD",
+                "ESP32 Gateway health response is missing device_id.",
+                "online",
+                payload.get("_response_time_ms"),
+            )
+        return {
+            "success": True,
+            "controller_id": device_id or controller["controller_id"],
+            "firmware_version": data.get("firmware_version"),
+            "uptime_seconds": data.get("uptime_seconds"),
+            "wifi_rssi": data.get("wifi_rssi"),
+            "free_heap": data.get("free_heap"),
+            "timestamp": utc_now(),
+            "gateway_status": data.get("status", "online"),
+            "ip_address": data.get("ip_address"),
+            "_response_time_ms": payload.get("_response_time_ms"),
+        }
+
+    @staticmethod
+    def _normalize_gateway_sensors(payload, controller):
+        data = Esp32HardwareClient._response_data(payload)
+        required = {"presence", "sensor_valid", "measured_at_ms"}
+        if not required.issubset(data) or not isinstance(data["presence"], bool):
+            raise HardwareClientError(
+                "INVALID_SENSOR_PAYLOAD",
+                "ESP32 Gateway sensor response is incomplete.",
+                "online",
+                payload.get("_response_time_ms"),
+            )
+        sensor_valid = data["sensor_valid"] is True
+        measured_at_ms = data["measured_at_ms"]
+
+        def reading(sensor_key, capability, value, unit, valid=True):
+            return {
+                "sensor_key": sensor_key,
+                "capability": capability,
+                "value": value,
+                "unit": unit,
+                "quality": "good" if valid else "invalid",
+                "sensor_valid": sensor_valid,
+                "measured_at_ms": measured_at_ms,
+            }
+
+        readings = [
+            reading(
+                "room_temperature",
+                "temperature_sensor",
+                data.get("temperature") if sensor_valid else None,
+                "celsius",
+                sensor_valid and isinstance(data.get("temperature"), (int, float)),
+            ),
+            reading(
+                "room_humidity",
+                "humidity_sensor",
+                data.get("humidity") if sensor_valid else None,
+                "percent",
+                sensor_valid and isinstance(data.get("humidity"), (int, float)),
+            ),
+            reading(
+                "room_presence",
+                "presence_sensor",
+                data["presence"],
+                "boolean",
+            ),
+        ]
+        return {
+            "success": True,
+            "controller_id": controller["controller_id"],
+            "readings": readings,
+            "timestamp": utc_now(),
+            "sensor_valid": sensor_valid,
+            "measured_at_ms": measured_at_ms,
+            "_response_time_ms": payload.get("_response_time_ms"),
+        }
+
+    @staticmethod
+    def _response_data(payload):
+        if payload.get("success") is not True or not isinstance(payload.get("data"), dict):
+            raise HardwareClientError(
+                "INVALID_SENSOR_PAYLOAD",
+                "ESP32 Gateway response must contain a successful data object.",
+                "online",
+                payload.get("_response_time_ms"),
+            )
+        return payload["data"]
 
     def _get(self, controller, path):
         started = time.monotonic()

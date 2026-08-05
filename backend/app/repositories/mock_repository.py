@@ -11,18 +11,27 @@ def utc_now():
 class MockRepository(BaseRepository):
     def __init__(self):
         self.devices = [
-            self._device("living_room_light", "客廳燈", "light", "客廳", False, ["turn_on", "turn_off"]),
-            self._device("bedroom_light", "臥室燈", "light", "臥室", False, ["turn_on", "turn_off"]),
+            self._device(
+                "living_room_light", "客廳燈", "light", "客廳", False,
+                ["turn_on", "turn_off"], adapter_type="esp32_http",
+                control_path_on="/light/on", control_path_off="/light/off",
+                controller_http_method="POST",
+                allow_simulation_when_offline=False,
+            ),
+            self._device(
+                "bedroom_light", "臥室燈", "light", "臥室", False,
+                ["turn_on", "turn_off"], adapter_type="unconfigured",
+                enabled=False,
+            ),
             self._device(
                 "fan",
                 "循環風扇",
                 "fan",
                 "客廳",
-                True,
+                False,
                 ["turn_on", "turn_off"],
-                adapter_type="esp32_http",
-                control_path_on="/fan/on",
-                control_path_off="/fan/off",
+                adapter_type="unconfigured",
+                enabled=False,
             ),
             self._device(
                 "air_conditioner",
@@ -34,19 +43,25 @@ class MockRepository(BaseRepository):
                 adapter_type="esp32_http",
                 control_path_on="/ac/on",
                 control_path_off="/ac/off",
+                controller_http_method="POST",
+                allow_simulation_when_offline=False,
             ),
-            self._device("relay_device", "Relay Device", "relay", "設備區", False, ["turn_on", "turn_off"]),
+            self._device(
+                "relay_device", "Relay Device", "relay", "未設定", False,
+                ["turn_on", "turn_off"], adapter_type="unconfigured",
+                enabled=False,
+            ),
             self._device(
                 "room_temperature", "室內溫度感測器", "sensor", "客廳", False,
-                ["temperature_sensor"],
+                ["temperature_sensor"], adapter_type="esp32_sensor",
             ),
             self._device(
                 "room_humidity", "室內濕度感測器", "sensor", "客廳", False,
-                ["humidity_sensor"],
+                ["humidity_sensor"], adapter_type="esp32_sensor",
             ),
             self._device(
                 "room_presence", "人體存在感測器", "sensor", "客廳", False,
-                ["presence_sensor"],
+                ["presence_sensor"], adapter_type="esp32_sensor",
             ),
         ]
         for index, device in enumerate(self.devices, start=1):
@@ -197,6 +212,9 @@ class MockRepository(BaseRepository):
         adapter_type="mock",
         control_path_on="/device/on",
         control_path_off="/device/off",
+        controller_http_method="GET",
+        allow_simulation_when_offline=True,
+        enabled=True,
     ):
         return {
             "device_id": device_id,
@@ -204,8 +222,8 @@ class MockRepository(BaseRepository):
             "device_type": device_type,
             "location": location,
             "status": "on" if is_on else "off",
-            "connection_status": "online",
-            "enabled": True,
+            "connection_status": "unknown",
+            "enabled": enabled,
             "capabilities": capabilities,
             "adapter_type": adapter_type,
             "controller_host": None,
@@ -213,9 +231,9 @@ class MockRepository(BaseRepository):
             "control_path_on": control_path_on,
             "control_path_off": control_path_off,
             "status_path": "/health",
-            "controller_http_method": "GET",
+            "controller_http_method": controller_http_method,
             "timeout_seconds": 3,
-            "allow_simulation_when_offline": True,
+            "allow_simulation_when_offline": allow_simulation_when_offline,
             "updated_at": utc_now(),
         }
 

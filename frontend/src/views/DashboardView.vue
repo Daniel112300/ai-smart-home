@@ -86,12 +86,15 @@ async function loadDashboard() {
     loading.value = true;
     error.value = "";
     try {
-        const [dashboardResponse, environmentResponse] = await Promise.all([
-            smartHomeService.dashboard(),
-            smartHomeService.environmentLatest(),
-        ]);
+        const dashboardResponse = await smartHomeService.dashboard();
         dashboard.value = dashboardResponse.data;
-        environment.value = environmentResponse.data;
+        environment.value = {
+            ...dashboardResponse.data.sensors,
+            environment_status: dashboardResponse.data.environment_status,
+            source: dashboardResponse.data.sensor_source,
+            last_updated: dashboardResponse.data.sensor_last_updated,
+            gateway: dashboardResponse.data.sensor_gateway,
+        };
     } catch (requestError) {
         error.value = requestError.message;
     } finally {
@@ -164,8 +167,8 @@ onBeforeUnmount(() => {
                 <p>AI 持續監測家中環境，並提供智慧控制建議。</p>
             </div>
             <div class="hero-mode">
-                <span v-if="isMockEnvironment" class="status-badge status-neutral">目前為模擬展示模式</span>
-                <StatusBadge v-else :value="environment?.environment_status || 'unknown'" />
+                <span class="status-badge status-neutral">{{ environment?.source || "Sensor Data" }}</span>
+                <StatusBadge :value="environment?.environment_status || 'unknown'" />
                 <button class="button secondary" :disabled="sensorRefreshing" @click="refreshSensors(true)">
                     {{ sensorRefreshing ? "更新中…" : "手動更新" }}
                 </button>

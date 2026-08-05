@@ -25,6 +25,7 @@ const text = computed(() => {
         mock: "模擬模式",
         unknown: "狀態確認中",
         not_connected: "未連線",
+        not_configured: "未設定",
         development_host: "開發環境",
         active: "使用中",
         draft: "草稿",
@@ -42,7 +43,7 @@ const tone = computed(() => {
     if (["online", "on", "auto", "success", "active", true].includes(props.value)) return "positive";
     if (["offline", "error", "failed", "disabled", "invalid", false].includes(props.value)) return "negative";
     if (["warning", "mock", "development_host", "draft", "testing", "stale", "degraded"].includes(props.value)) return "warning";
-    if (["unknown", "not_connected"].includes(props.value)) return "neutral";
+    if (["unknown", "not_connected", "not_configured"].includes(props.value)) return "neutral";
     return "neutral";
 });
 </script>

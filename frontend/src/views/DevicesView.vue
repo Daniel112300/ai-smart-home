@@ -14,7 +14,6 @@ const error = ref("");
 const success = ref("");
 const query = ref("");
 const pendingAction = ref(null);
-const pendingDisable = ref(null);
 const busyDeviceId = ref("");
 const wizardOpen = ref(false);
 
@@ -44,31 +43,6 @@ async function handleProvisioned() {
     await loadDevices();
 }
 
-async function toggleEnabled(device) {
-    if (device.enabled) {
-        pendingDisable.value = device;
-        return;
-    }
-    await setEnabled(device, true);
-}
-
-async function setEnabled(device, enabled) {
-    busyDeviceId.value = device.device_id;
-    error.value = "";
-    success.value = "";
-    try {
-        const response = enabled
-            ? await smartHomeService.enableDevice(device.device_id)
-            : await smartHomeService.disableDevice(device.device_id);
-        success.value = response.message;
-        await loadDevices();
-    } catch (requestError) {
-        error.value = requestError.message;
-    } finally {
-        busyDeviceId.value = "";
-    }
-}
-
 async function executeAction() {
     const device = pendingAction.value;
     pendingAction.value = null;
@@ -82,7 +56,7 @@ async function executeAction() {
             "device_page",
         );
         if (response.data.adapter === "esp32_http" && !response.data.simulated) {
-            success.value = `${device.name} ESP32 真實控制成功。`;
+            success.value = response.message;
         } else if (response.data.adapter === "esp32_http") {
             success.value = response.message;
         } else {
@@ -96,10 +70,12 @@ async function executeAction() {
     }
 }
 
-async function confirmDisable() {
-    const device = pendingDisable.value;
-    pendingDisable.value = null;
-    await setEnabled(device, false);
+function sensorValue(device) {
+    const value = device.sensor_reading?.value;
+    if (value == null) return "無資料";
+    if (device.device_id === "room_temperature") return `${Number(value).toFixed(1)} °C`;
+    if (device.device_id === "room_humidity") return `${Math.round(Number(value))} %`;
+    return value ? "有人" : "無人";
 }
 
 onMounted(loadDevices);
@@ -130,31 +106,27 @@ onMounted(loadDevices);
                 </div>
                 <h3>{{ device.name }}</h3>
                 <dl>
-                    <div><dt>類型</dt><dd>{{ device.device_type === "ir_device" ? "紅外線設備" : "智慧設備" }}</dd></div>
+                    <div><dt>類型</dt><dd>{{ device.device_type === "ir_device" ? "紅外線設備" : device.read_only ? "感測器" : "智慧設備" }}</dd></div>
                     <div><dt>位置</dt><dd>{{ device.location }}</dd></div>
                     <div><dt>連線狀態</dt><dd><StatusBadge :value="device.connection_status || 'unknown'" /></dd></div>
-                    <div><dt>是否啟用</dt><dd>{{ device.enabled ? "是" : "否" }}</dd></div>
-                    <div><dt>目前狀態</dt><dd><StatusBadge :value="device.current_state || device.status" /></dd></div>
+                    <div v-if="device.read_only"><dt>目前讀值</dt><dd>{{ sensorValue(device) }}</dd></div>
+                    <div v-else-if="device.controllable"><dt>目前狀態</dt><dd><StatusBadge :value="device.current_state || device.status" /></dd></div>
+                    <div v-else><dt>硬體設定</dt><dd>未設定</dd></div>
                 </dl>
                 <div class="capability-list">
                     <span v-for="capability in device.capabilities" :key="capability">{{ capability }}</span>
                 </div>
-                <div class="card-actions">
-                    <button
-                        class="button secondary"
-                        :disabled="device.provisioning_status !== 'active' || Boolean(busyDeviceId)"
-                        @click="toggleEnabled(device)"
-                    >
-                        {{ busyDeviceId === device.device_id ? "處理中…" : device.enabled ? "停用" : "啟用" }}
-                    </button>
+                <div v-if="device.controllable" class="card-actions">
                     <button
                         class="button primary"
-                        :disabled="device.provisioning_status !== 'active' || !device.enabled || Boolean(busyDeviceId)"
+                        :disabled="device.provisioning_status !== 'active' || Boolean(busyDeviceId)"
                         @click="pendingAction = device"
                     >
                         {{ busyDeviceId === device.device_id ? "控制中…" : device.status === "on" ? "關閉" : "開啟" }}
                     </button>
                 </div>
+                <p v-else-if="device.read_only" class="muted-text">此感測器為唯讀設備。</p>
+                <p v-else class="muted-text">尚未設定實體硬體，無法控制。</p>
             </article>
         </section>
     </PageState>
@@ -164,13 +136,6 @@ onMounted(loadDevices);
         :message="pendingAction ? `此操作將${pendingAction.status === 'on' ? '關閉' : '開啟'}${pendingAction.name}。` : ''"
         @cancel="pendingAction = null"
         @confirm="executeAction"
-    />
-    <ConfirmDialog
-        :open="Boolean(pendingDisable)"
-        title="確認停用設備"
-        :message="pendingDisable ? `停用後將無法控制${pendingDisable.name}，確定要繼續嗎？` : ''"
-        @cancel="pendingDisable = null"
-        @confirm="confirmDisable"
     />
     <AddDeviceWizard
         v-if="wizardOpen"

@@ -14,6 +14,7 @@ class SensorService:
             "controller_id": config["SENSOR_CONTROLLER_ID"],
             "host": config["SENSOR_CONTROLLER_HOST"],
             "port": config["SENSOR_CONTROLLER_PORT"],
+            "health_path": config["SENSOR_CONTROLLER_HEALTH_PATH"],
             "status_path": config["SENSOR_CONTROLLER_STATUS_PATH"],
             "readings_path": config["SENSOR_CONTROLLER_READINGS_PATH"],
             "timeout_seconds": config["SENSOR_REQUEST_TIMEOUT_SECONDS"],
@@ -31,6 +32,16 @@ class SensorService:
             key: value for key, value in environment.items()
             if key in CORE_SENSOR_KEYS
         }
+
+    def refresh_environment(self):
+        """Poll real hardware on demand and always return a safe environment view."""
+        poll_error = None
+        if self.hardware_client.mode == "esp32":
+            _result, poll_error = self.fetch_from_controller()
+        environment = self.get_latest_environment_state(allow_mock_fetch=True)
+        if poll_error:
+            environment["refresh_error"] = poll_error
+        return environment
 
     def ingest_readings(self, payload, source="esp32_push", idempotency_key=None):
         error = self._validate_payload(payload)
@@ -145,7 +156,7 @@ class SensorService:
 
     def get_latest_environment_state(self, allow_mock_fetch=True):
         latest = {
-            metric: self.repository.get_latest_sensor_reading(sensor_key, valid_only=True)
+            metric: self.repository.get_latest_sensor_reading(sensor_key, valid_only=False)
             for metric, sensor_key in CORE_SENSOR_KEYS.items()
         }
         if (
@@ -192,6 +203,7 @@ class SensorService:
                 ),
                 default=None,
             ),
+            "gateway": self._gateway_view(controller),
         }
 
     def get_sensor_history(self, sensor_key=None, filters=None):
@@ -307,6 +319,11 @@ class SensorService:
                     "Presence value 必須是 boolean。",
                 )
             return None
+        if reading.get("quality") == "invalid" and value is None:
+            return self._error(
+                "SENSOR_VALUE_OUT_OF_RANGE",
+                "Sensor value is unavailable.",
+            )
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return self._error(
                 "INVALID_SENSOR_PAYLOAD",
@@ -390,6 +407,20 @@ class SensorService:
             "measured_at": reading["measured_at"],
             "received_at": reading["received_at"],
             "controller_id": reading["controller_id"],
+            "measured_at_ms": reading.get("raw_payload", {}).get("measured_at_ms"),
+            "sensor_valid": reading.get("raw_payload", {}).get("sensor_valid"),
+        }
+
+    @staticmethod
+    def _gateway_view(controller):
+        if not controller:
+            return None
+        return {
+            "status": controller.get("status", "unknown"),
+            "last_seen_at": controller.get("last_seen_at"),
+            "last_checked_at": controller.get("last_checked_at"),
+            "response_time_ms": controller.get("response_time_ms"),
+            "error_code": controller.get("last_error_code"),
         }
 
     def _with_health(self, reading):

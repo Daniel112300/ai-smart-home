@@ -25,12 +25,24 @@ class AppConfig:
     ESP32_ALLOW_SIMULATION_WHEN_OFFLINE = (
         os.getenv("ESP32_ALLOW_SIMULATION_WHEN_OFFLINE", "true").lower() == "true"
     )
+    ESP32_GATEWAY_HOST = os.getenv("ESP32_GATEWAY_HOST", "")
+    ESP32_GATEWAY_PORT = int(os.getenv("ESP32_GATEWAY_PORT", "80"))
     APP_TIMEZONE = os.getenv("APP_TIMEZONE", "Asia/Taipei")
     ESP_CLAW_MODE = os.getenv("ESP_CLAW_MODE", "mock")
     SENSOR_HARDWARE_MODE = os.getenv("SENSOR_HARDWARE_MODE", "mock")
     SENSOR_CONTROLLER_ID = os.getenv("SENSOR_CONTROLLER_ID", "smart_box_01")
-    SENSOR_CONTROLLER_HOST = os.getenv("SENSOR_CONTROLLER_HOST", "192.168.1.100")
-    SENSOR_CONTROLLER_PORT = int(os.getenv("SENSOR_CONTROLLER_PORT", "80"))
+    SENSOR_CONTROLLER_HOST = os.getenv(
+        "ESP32_GATEWAY_HOST", os.getenv("SENSOR_CONTROLLER_HOST", ""),
+    )
+    SENSOR_CONTROLLER_PORT = int(
+        os.getenv(
+            "ESP32_GATEWAY_PORT",
+            os.getenv("SENSOR_CONTROLLER_PORT", "80"),
+        )
+    )
+    SENSOR_CONTROLLER_HEALTH_PATH = os.getenv(
+        "SENSOR_CONTROLLER_HEALTH_PATH", "/health"
+    )
     SENSOR_CONTROLLER_STATUS_PATH = os.getenv(
         "SENSOR_CONTROLLER_STATUS_PATH", "/status"
     )

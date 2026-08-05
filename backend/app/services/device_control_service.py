@@ -33,6 +33,26 @@ class DeviceControlService:
         device = self.repository.get_device(device_id)
         if not device:
             return None, {"code": "DEVICE_NOT_FOUND", "message": "找不到指定 Device。"}
+        if device.get("adapter_type") == "unconfigured":
+            self._record_failure(
+                device, action, source, "DEVICE_NOT_CONFIGURED",
+                "此設備尚未設定實體硬體，無法控制。",
+                adapter_type="unconfigured", controller_status="not_configured",
+            )
+            return None, {
+                "code": "DEVICE_NOT_CONFIGURED",
+                "message": "此設備尚未設定實體硬體，無法控制。",
+            }
+        if device.get("adapter_type") == "esp32_sensor":
+            self._record_failure(
+                device, action, source, "DEVICE_READ_ONLY",
+                "感測器為唯讀設備，無法執行開啟或關閉。",
+                adapter_type="esp32_sensor", controller_status="online",
+            )
+            return None, {
+                "code": "DEVICE_READ_ONLY",
+                "message": "感測器為唯讀設備，無法執行開啟或關閉。",
+            }
         if device.get("provisioning_status", "active") != "active":
             self._record_failure(
                 device,
@@ -64,9 +84,17 @@ class DeviceControlService:
             )
             return None, {"code": "ACTION_UNSUPPORTED", "message": "Device 不支援此 Action。"}
 
-        if self.hardware_provider and device_id in {
-            "air_conditioner", "fan", "living_room_light", "bedroom_light",
-        }:
+        if (
+            not (
+                device_id in {"air_conditioner", "living_room_light"}
+                and device.get("adapter_type") == "esp32_http"
+                and self.adapter_resolver.esp32_adapter.defaults.get("host")
+            )
+            and self.hardware_provider
+            and device_id in {
+                "air_conditioner", "fan", "living_room_light", "bedroom_light",
+            }
+        ):
             return self._execute_hardware(device, action, source, parameters)
 
         adapter = self.adapter_resolver.resolve(device)
@@ -210,6 +238,13 @@ class DeviceControlService:
         device = self.repository.get_device(device_id)
         if not device:
             return None, {"code": "DEVICE_NOT_FOUND", "message": "找不到指定 Device。"}
+        if device.get("adapter_type") in {"unconfigured", "esp32_sensor"}:
+            return None, {
+                "code": "DEVICE_NOT_CONFIGURED"
+                if device.get("adapter_type") == "unconfigured"
+                else "DEVICE_READ_ONLY",
+                "message": "此設備不支援啟用或停用操作。",
+            }
         if device.get("provisioning_status", "active") != "active":
             return None, {
                 "code": "DEVICE_NOT_ACTIVE",
@@ -241,6 +276,16 @@ class DeviceControlService:
         device = self.repository.get_device(device_id)
         if not device:
             return None, {"code": "DEVICE_NOT_FOUND", "message": "找不到指定 Device。"}
+        if device.get("adapter_type") in {"unconfigured", "esp32_sensor"}:
+            configured = device.get("adapter_type") == "esp32_sensor"
+            return {
+                "device_id": device_id,
+                "adapter": device.get("adapter_type"),
+                "controller_status": "unknown" if configured else "not_configured",
+                "online": False,
+                "last_checked": None,
+                "response_time_ms": None,
+            }, None
         adapter = self.adapter_resolver.resolve(device)
         status = self.adapter_resolver.status(device, force=force)
         return {
@@ -272,6 +317,18 @@ class DeviceControlService:
     def _public_device(self, device, controller_status_override=None):
         if not device:
             return None
+        if device.get("adapter_type") == "unconfigured":
+            public = {
+                key: value for key, value in device.items()
+                if key not in self.private_configuration_fields
+            }
+            public.update({
+                "adapter_type": "unconfigured",
+                "controller_status": "not_configured",
+                "connection_status": "not_configured",
+                "online": False,
+            })
+            return public
         adapter = self.adapter_resolver.resolve(device)
         status = self.adapter_resolver.status(device)
         controller_status = controller_status_override or status["status"]

@@ -39,11 +39,11 @@ class ApiTestCase(unittest.TestCase):
 
     def test_turn_off_success(self):
         self.client.post(
-            "/api/v1/devices/bedroom_light/actions",
+            "/api/v1/devices/living_room_light/actions",
             json={"action": "turn_on", "source": "dashboard"},
         )
         response = self.client.post(
-            "/api/v1/devices/bedroom_light/actions",
+            "/api/v1/devices/living_room_light/actions",
             json={"action": "turn_off", "source": "dashboard"},
         )
         self.assertEqual(response.status_code, 200)
@@ -98,12 +98,12 @@ class ApiTestCase(unittest.TestCase):
 
     def test_control_history_created(self):
         self.client.post(
-            "/api/v1/devices/bedroom_light/actions",
+            "/api/v1/devices/living_room_light/actions",
             json={"action": "turn_on", "source": "device_page"},
         )
         response = self.client.get("/api/v1/history?type=device_control")
         history = response.get_json()["data"]["items"]
-        self.assertEqual(history[0]["device_id"], "bedroom_light")
+        self.assertEqual(history[0]["device_id"], "living_room_light")
         self.assertEqual(history[0]["previous_state"], "off")
         self.assertEqual(history[0]["new_state"], "on")
         self.assertEqual(history[0]["source"], "device_page")
@@ -123,13 +123,13 @@ class ApiTestCase(unittest.TestCase):
         controller_response = self.client.get("/api/v1/devices/fan/controller-status")
         controller = controller_response.get_json()["data"]
         self.assertEqual(controller_response.status_code, 200)
-        self.assertEqual(controller["adapter"], "esp32_http")
-        self.assertEqual(controller["controller_status"], "offline")
-        self.assertTrue(controller["last_checked"].endswith("Z"))
+        self.assertEqual(controller["adapter"], "unconfigured")
+        self.assertEqual(controller["controller_status"], "not_configured")
+        self.assertIsNone(controller["last_checked"])
 
         system_response = self.client.get("/api/v1/system-status")
         esp32 = system_response.get_json()["data"]["esp32_controller"]
-        self.assertEqual(esp32["status"], "offline")
+        self.assertIn(esp32["status"], {"unknown", "offline"})
         self.assertIn("response_time_ms", esp32)
 
     def test_api_timestamp_contains_timezone(self):
