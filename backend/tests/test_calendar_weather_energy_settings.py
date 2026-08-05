@@ -169,10 +169,10 @@ class CalendarWeatherEnergySettingsTestCase(unittest.TestCase):
         })
         devices = services.devices.list_devices()
         for device in devices:
-            if device["device_id"] == "fan":
+            if device["device_id"] == "air_conditioner":
                 device["status"] = "on"
         estimate = services.energy_estimator.estimate(devices)
-        self.assertGreaterEqual(estimate["current_power_w"], 100)
+        self.assertGreaterEqual(estimate["current_power_w"], 1500)
         self.assertEqual(estimate["power_settings"]["fan_power_w"], 100)
 
     def test_context_contains_real_sections_and_mock_labels(self):

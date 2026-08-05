@@ -11,8 +11,8 @@ class DeviceAdapterResolver:
         self.mock_adapter = MockDeviceAdapter()
         self.esp32_adapter = Esp32HttpDeviceAdapter(
             {
-                "host": config["ESP32_DEFAULT_HOST"],
-                "port": config["ESP32_DEFAULT_PORT"],
+                "host": config["ESP32_GATEWAY_HOST"],
+                "port": config["ESP32_GATEWAY_PORT"],
                 "timeout_seconds": config["ESP32_REQUEST_TIMEOUT_SECONDS"],
             },
             opener=esp32_opener,

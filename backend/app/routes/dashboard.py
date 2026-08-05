@@ -9,8 +9,8 @@ dashboard_blueprint = Blueprint("dashboard", __name__)
 @dashboard_blueprint.get("/dashboard")
 def dashboard():
     services = current_app.extensions["services"]
-    devices = services.devices.list_devices()
-    environment = services.sensors.get_latest_environment_state()
+    environment = services.sensors.refresh_environment()
+    devices = services.device_registry.list_devices(environment=environment)
     history = services.repository.list_control_history(limit=5)
     settings = services.repository.get_settings()
     automation_status = services.automation_engine.get_engine_status()
@@ -27,6 +27,7 @@ def dashboard():
         "environment_status": environment["environment_status"],
         "sensor_source": environment["source"],
         "sensor_last_updated": environment["last_updated"],
+        "sensor_gateway": environment.get("gateway"),
         "air_conditioner": next(
             item for item in devices if item["device_id"] == "air_conditioner"
         ),
@@ -37,7 +38,11 @@ def dashboard():
         "device_count": len(devices),
         "recent_history": history,
         "recent_sensor_readings": services.sensors.get_sensor_history()[:5],
-        "quick_devices": devices[:5],
+        "quick_devices": [
+            item for item in devices
+            if item["device_id"] in {"air_conditioner", "living_room_light"}
+            and item.get("controllable")
+        ],
         "automation": {
             "active_count": automation_status["active_rule_count"],
             "engine_status": automation_status["status"],

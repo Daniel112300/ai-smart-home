@@ -54,6 +54,18 @@ ESP32_ALLOW_SIMULATION_WHEN_OFFLINE=true
 APP_TIMEZONE=Asia/Taipei
 ```
 
+### 舊 ESP32 Gateway 感測整合
+
+Backend 可按需讀取舊 ESP32 Gateway 的 `/health`、`/status` 與 `/sensors`，瀏覽器不會直接連線到 ESP32。實機模式設定如下：
+
+```text
+SENSOR_HARDWARE_MODE=esp32
+ESP32_GATEWAY_HOST=192.168.1.177
+ESP32_GATEWAY_PORT=80
+```
+
+請在本機 `.env` 設定實際位址，不要將私人 IP 或 Wi-Fi 憑證提交到 Repository。保留 `SENSOR_HARDWARE_MODE=mock` 即使用明確標示的模擬資料。
+
 每個 Device 可在 MySQL `devices` 保存：
 
 - `adapter_type`：`mock` 或 `esp32_http`

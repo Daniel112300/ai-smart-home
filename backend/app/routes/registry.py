@@ -32,8 +32,10 @@ def list_registry():
         for key in ("status", "type", "capability", "search")
         if request.args.get(key)
     }
+    services = current_app.extensions["services"]
+    environment = services.sensors.refresh_environment()
     return success_response(
-        current_app.extensions["services"].device_registry.list_devices(filters)
+        services.device_registry.list_devices(filters, environment=environment)
     )
 
 

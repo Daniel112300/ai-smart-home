@@ -14,6 +14,8 @@ def create_app(test_config=None):
     app.config.from_object(AppConfig)
     if test_config:
         app.config.update(test_config)
+        if test_config.get("TESTING") and "ESP32_GATEWAY_HOST" not in test_config:
+            app.config["ESP32_GATEWAY_HOST"] = ""
 
     CORS(app, resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}})
     app.extensions["services"] = ServiceContainer(app.config)

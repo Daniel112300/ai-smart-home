@@ -49,12 +49,21 @@ def adapter_config():
         "ESP32_DEFAULT_PORT": 80,
         "ESP32_REQUEST_TIMEOUT_SECONDS": 0.1,
         "ESP32_ALLOW_SIMULATION_WHEN_OFFLINE": True,
+        "ESP32_GATEWAY_HOST": "192.0.2.10",
+        "ESP32_GATEWAY_PORT": 80,
     }
 
 
 class Esp32HttpDeviceAdapterTestCase(unittest.TestCase):
     def setUp(self):
         self.device = MockRepository().get_device("fan")
+        self.device.update({
+            "adapter_type": "esp32_http",
+            "control_path_on": "/fan/on",
+            "control_path_off": "/fan/off",
+            "allow_simulation_when_offline": True,
+            "enabled": True,
+        })
 
     def test_http_success(self):
         opener = SequenceOpener(
@@ -84,6 +93,7 @@ class Esp32HttpDeviceAdapterTestCase(unittest.TestCase):
         result = adapter.execute_action(self.device, "turn_on")
 
         self.assertTrue(result["success"])
+        self.assertEqual(opener.requests[0][0].method, "GET")
         self.assertEqual(opener.requests[1][0].method, "POST")
         self.assertEqual(
             json.loads(opener.requests[1][0].data.decode("utf-8"))["device_id"],
@@ -134,7 +144,13 @@ class Esp32HttpDeviceAdapterTestCase(unittest.TestCase):
 class DeviceControlAdapterIntegrationTestCase(unittest.TestCase):
     def _service(self, opener, allow_simulation=True):
         repository = MockRepository()
-        repository.devices[2]["allow_simulation_when_offline"] = allow_simulation
+        repository.devices[2].update({
+            "adapter_type": "esp32_http",
+            "control_path_on": "/fan/on",
+            "control_path_off": "/fan/off",
+            "allow_simulation_when_offline": allow_simulation,
+            "enabled": True,
+        })
         resolver = DeviceAdapterResolver(adapter_config(), esp32_opener=opener)
         return repository, DeviceControlService(repository, resolver)
 
@@ -194,6 +210,63 @@ class DeviceControlAdapterIntegrationTestCase(unittest.TestCase):
         history = repository.list_control_history()[0]
         self.assertEqual(history["result"], "failed")
         self.assertEqual(history["error_code"], "DEVICE_CONTROLLER_ERROR")
+
+    def test_air_conditioner_and_test_light_use_gateway_post_routes(self):
+        opener = SequenceOpener(*[
+            FakeResponse('{"success": true, "data": {"status": "online"}}'),
+            FakeResponse('{"success": true, "data": {"state": "on"}}'),
+            FakeResponse('{"success": true, "data": {"status": "online"}}'),
+            FakeResponse('{"success": true, "data": {"state": "off"}}'),
+            FakeResponse('{"success": true, "data": {"status": "online"}}'),
+            FakeResponse('{"success": true, "data": {"state": "on"}}'),
+            FakeResponse('{"success": true, "data": {"status": "online"}}'),
+            FakeResponse('{"success": true, "data": {"state": "off"}}'),
+        ])
+        repository = MockRepository()
+        resolver = DeviceAdapterResolver(adapter_config(), esp32_opener=opener)
+        service = DeviceControlService(repository, resolver)
+
+        for device_id, action in (
+            ("air_conditioner", "turn_on"),
+            ("air_conditioner", "turn_off"),
+            ("living_room_light", "turn_on"),
+            ("living_room_light", "turn_off"),
+        ):
+            result, error = service.execute_action(device_id, action, "device_page")
+            self.assertIsNone(error)
+            self.assertEqual(result["adapter"], "esp32_http")
+            self.assertFalse(result["simulated"])
+
+        command_requests = [request for index, (request, _timeout) in enumerate(
+            opener.requests
+        ) if index % 2 == 1]
+        self.assertEqual(
+            [request.full_url for request in command_requests],
+            [
+                "http://192.0.2.10:80/ac/on",
+                "http://192.0.2.10:80/ac/off",
+                "http://192.0.2.10:80/light/on",
+                "http://192.0.2.10:80/light/off",
+            ],
+        )
+        self.assertTrue(all(request.method == "POST" for request in command_requests))
+
+    def test_gateway_device_never_falls_back_to_mock(self):
+        def offline_opener(_request, timeout):
+            raise URLError("offline")
+
+        repository = MockRepository()
+        resolver = DeviceAdapterResolver(adapter_config(), esp32_opener=offline_opener)
+        service = DeviceControlService(repository, resolver)
+        result, error = service.execute_action(
+            "air_conditioner", "turn_on", "device_page"
+        )
+
+        self.assertIsNone(result)
+        self.assertEqual(error["code"], "DEVICE_CONTROLLER_OFFLINE")
+        history = repository.list_control_history()[0]
+        self.assertEqual(history["result"], "failed")
+        self.assertFalse(history["simulated"])
 
 
 if __name__ == "__main__":

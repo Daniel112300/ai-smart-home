@@ -83,7 +83,7 @@ class OpenAiAgentTestCase(unittest.TestCase):
         app, fake = self.app_with([
             response(calls=[{
                 "call_id": "call_control", "name": "control_device",
-                "arguments": {"device_id": "bedroom_light", "action": "turn_on"},
+                "arguments": {"device_id": "living_room_light", "action": "turn_on"},
             }]),
             response("已開啟。", response_id="resp_2"),
             response("已開啟。", response_id="resp_3"),

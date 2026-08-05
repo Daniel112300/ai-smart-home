@@ -33,6 +33,7 @@ class Esp32HttpDeviceAdapter(DeviceAdapter):
             configuration["status_path"],
             configuration,
             expected_state=None,
+            method="GET",
         )
         health = {
             "status": result["controller_status"],
@@ -106,13 +107,16 @@ class Esp32HttpDeviceAdapter(DeviceAdapter):
             configuration["status_path"],
         )
 
-    def _send_request(self, device, path, configuration, expected_state):
+    def _send_request(
+        self, device, path, configuration, expected_state, method=None,
+    ):
         started_at = time.monotonic()
         try:
             url = self._build_url(configuration["host"], configuration["port"], path)
             body = None
             headers = {"Accept": "application/json, text/plain"}
-            if configuration["http_method"] == "POST":
+            request_method = method or configuration["http_method"]
+            if request_method == "POST":
                 body = json.dumps({
                     "device_id": device["device_id"],
                     "action": "turn_on" if expected_state == "on" else "turn_off",
@@ -122,7 +126,7 @@ class Esp32HttpDeviceAdapter(DeviceAdapter):
                 url,
                 data=body,
                 headers=headers,
-                method=configuration["http_method"],
+                method=request_method,
             )
             with self.opener(request, timeout=configuration["timeout_seconds"]) as response:
                 payload = response.read().decode("utf-8", errors="replace").strip()

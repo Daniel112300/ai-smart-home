@@ -77,7 +77,7 @@ def sensor_history(sensor_key):
 @sensors_blueprint.get("/environment/latest")
 def latest_environment():
     return success_response(
-        current_app.extensions["services"].sensors.get_latest_environment_state()
+        current_app.extensions["services"].sensors.refresh_environment()
     )
 
 
